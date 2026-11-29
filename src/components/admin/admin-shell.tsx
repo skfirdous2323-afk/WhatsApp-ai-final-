@@ -136,8 +136,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           href="/dashboard"
           className="mt-3 flex items-center gap-3 rounded-lg px-3 py-2.5 text-xs font-medium text-slate-400 transition hover:bg-white/[0.07] hover:text-white"
         >
-          <LogOut size={16} />
-          Back to Clinic CRM
+          <LayoutDashboard size={16} />
+          Switch to Clinic Dashboard
         </Link>
       </div>
     </aside>
