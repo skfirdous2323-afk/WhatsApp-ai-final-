@@ -279,314 +279,158 @@ export default function DashboardPage() {
   }, [todayAppointments]);
 
 
-  return (
-    <div className="min-h-screen bg-slate-100/80 text-slate-900">
-      <div className="mx-auto max-w-[1600px] space-y-6 p-4 sm:p-6 xl:p-8">
+  const card = "rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.04)]";
+  const metricValue = (value: string) => (
+    <p className="mt-3 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">{value}</p>
+  );
 
-        <header className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:flex-row lg:items-center lg:p-7">
+  return (
+    <div className="min-h-full bg-[#f4f7fb] text-slate-900">
+      <div className="mx-auto max-w-[1600px] space-y-6 p-4 sm:p-6 xl:p-8">
+        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-indigo-600">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              ZIVEXO BUSINESS INTELLIGENCE
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
-              {t("title")}
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-700">ZIVEXO / OVERVIEW</p>
+            <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
+              {greeting.label}, {t("title")}
             </h1>
-            <p className="mt-2 text-sm text-slate-500">
-              {greeting.emoji} {greeting.label} ·{" "}
-              {today.toLocaleDateString("en-IN", {
-                weekday: "long",
-                day: "numeric",
-                month: "long",
-                year: "numeric",
-              })}
+            <p className="mt-1 text-sm text-slate-500">
+              {today.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={loadAll}
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-            >
-              <RefreshCw className="h-4 w-4" />
-              Refresh
+            <button type="button" onClick={loadAll} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">
+              <RefreshCw className="h-4 w-4" /> Refresh
             </button>
-            <Link
-              href="/inbox"
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
-            >
-              <MessageSquare className="h-4 w-4" />
-              Open inbox
-              <ArrowUpRight className="h-4 w-4" />
+            <Link href="/appointments" className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800">
+              <CalendarDays className="h-4 w-4" /> Appointments <ArrowUpRight className="h-4 w-4" />
             </Link>
           </div>
         </header>
 
-        <section className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
-          <div className="relative overflow-hidden rounded-2xl bg-slate-950 p-6 text-white shadow-sm sm:p-8">
-            <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full border-[35px] border-indigo-400/10" />
-            <div className="relative">
-              <div className="mb-4 inline-flex items-center gap-2 rounded-md border border-indigo-300/20 bg-indigo-400/10 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-indigo-200">
-                <Sparkles className="h-4 w-4" />
-                Enterprise overview
-              </div>
-              <h2 className="max-w-xl text-2xl font-bold tracking-tight sm:text-3xl">
-                Your business. One command centre.
+        <section className="relative overflow-hidden rounded-3xl bg-[#101d3a] p-6 text-white shadow-lg shadow-slate-900/10 sm:p-8">
+          <div className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full border-[42px] border-blue-400/10" />
+          <div className="pointer-events-none absolute -bottom-36 right-1/4 h-72 w-72 rounded-full bg-blue-500/10 blur-3xl" />
+          <div className="relative grid gap-7 lg:grid-cols-[1.4fr_1fr] lg:items-center">
+            <div>
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-blue-100">
+                <Sparkles className="h-3.5 w-3.5" /> Business overview
+              </span>
+              <h2 className="mt-5 max-w-2xl text-2xl font-bold leading-tight sm:text-4xl">
+                Your clinic, connected and in control.
               </h2>
               <p className="mt-3 max-w-xl text-sm leading-6 text-slate-300">
-                Monitor appointments, collections, customer conversations and team performance from one workspace.
+                Monitor appointments, patient conversations and collections from one workspace.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
-                <Link href="/appointments" className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-100">
-                  <CalendarDays className="h-4 w-4" />
-                  Manage appointments
+                <Link href="/customer-management" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-blue-50">
+                  <Users className="h-4 w-4" /> Patient management
                 </Link>
-                <Link href="/customer-management" className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/10">
-                  <Users className="h-4 w-4" />
-                  Customers
+                <Link href="/inbox" className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10">
+                  <MessageSquare className="h-4 w-4" /> Open inbox
                 </Link>
               </div>
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-1">
-            <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div>
-                <p className="text-sm font-medium text-slate-500">Appointments today</p>
-                <p className="mt-2 text-3xl font-bold tracking-tight text-slate-950">
-                  {appointmentsLoading ? "—" : apptStats.total}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {apptStats.completed} completed · {apptStats.pending + apptStats.confirmed} upcoming
-                </p>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.07] p-4 backdrop-blur">
+                <CalendarDays className="h-5 w-5 text-blue-300" />
+                <p className="mt-4 text-xs text-slate-300">Today's appointments</p>
+                <p className="mt-1 text-3xl font-bold">{appointmentsLoading ? "—" : apptStats.total}</p>
               </div>
-              <div className="rounded-xl bg-blue-50 p-3 text-blue-700">
-                <CalendarDays className="h-6 w-6" />
-              </div>
-            </div>
-            <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div>
-                <p className="text-sm font-medium text-slate-500">Active conversations</p>
-                <p className="mt-2 text-3xl font-bold tracking-tight text-slate-950">
-                  {metrics ? metrics.activeConversations.current.toLocaleString() : "—"}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">WhatsApp customer activity</p>
-              </div>
-              <div className="rounded-xl bg-emerald-50 p-3 text-emerald-700">
-                <MessageSquare className="h-6 w-6" />
+              <div className="rounded-2xl border border-white/10 bg-white/[0.07] p-4 backdrop-blur">
+                <MessageCircle className="h-5 w-5 text-emerald-300" />
+                <p className="mt-4 text-xs text-slate-300">Active conversations</p>
+                <p className="mt-1 text-3xl font-bold">{metricsLoading || !metrics ? "—" : metrics.activeConversations.current.toLocaleString()}</p>
               </div>
             </div>
           </div>
         </section>
 
-        <section className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
+        <section>
+          <div className="mb-4 flex items-end justify-between gap-3">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">01 / Operations</p>
-              <h2 className="mt-1 text-xl font-bold text-slate-950">Daily operations</h2>
-              <p className="mt-1 text-sm text-slate-500">A live snapshot of today's business activity.</p>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">At a glance</p>
+              <h2 className="mt-1 text-lg font-bold text-slate-950">Clinic performance</h2>
             </div>
-            <Link href="/appointments" className="text-sm font-semibold text-indigo-600 hover:text-indigo-800">
-              View appointments <ArrowUpRight className="ml-1 inline h-4 w-4" />
+            <span className="text-xs text-slate-500">Live workspace data</span>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Link href="/appointments" className={`${card} group p-5 transition hover:-translate-y-0.5 hover:shadow-md`}>
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-slate-500">Today's collection</span>
+                <span className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700"><CreditCard className="h-5 w-5" /></span>
+              </div>
+              {metricValue(appointmentsLoading ? "—" : formatCurrency(todayRevenue, defaultCurrency))}
+              <p className="mt-2 text-xs text-slate-500">Paid appointments today</p>
+            </Link>
+            <Link href="/appointments" className={`${card} group p-5 transition hover:-translate-y-0.5 hover:shadow-md`}>
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-slate-500">Appointments</span>
+                <span className="rounded-xl bg-blue-50 p-2.5 text-blue-700"><CalendarDays className="h-5 w-5" /></span>
+              </div>
+              {metricValue(appointmentsLoading ? "—" : String(apptStats.total))}
+              <p className="mt-2 text-xs text-slate-500">{apptStats.completed} completed · {apptStats.pending + apptStats.confirmed} upcoming</p>
+            </Link>
+            <Link href="/appointments" className={`${card} group p-5 transition hover:-translate-y-0.5 hover:shadow-md`}>
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-slate-500">Pending payments</span>
+                <span className="rounded-xl bg-amber-50 p-2.5 text-amber-700"><AlertCircle className="h-5 w-5" /></span>
+              </div>
+              {metricValue(formatCurrency(pendingPayments, defaultCurrency))}
+              <p className="mt-2 text-xs text-slate-500">Unpaid appointment amounts</p>
+            </Link>
+            <Link href="/inbox" className={`${card} group p-5 transition hover:-translate-y-0.5 hover:shadow-md`}>
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-slate-500">New contacts today</span>
+                <span className="rounded-xl bg-violet-50 p-2.5 text-violet-700"><UserPlus className="h-5 w-5" /></span>
+              </div>
+              {metricValue(metricsLoading || !metrics ? "—" : metrics.newContactsToday.current.toLocaleString())}
+              <p className="mt-2 text-xs text-slate-500">Contacts added today</p>
             </Link>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
-            <BizKpiCard
-              label="Today's Collection"
-              value={formatCurrency(todayRevenue, defaultCurrency)}
-              hint="Paid appointments"
-              icon={<CreditCard className="h-5 w-5" />}
-              tone="emerald"
-              href="/appointments"
-            />
-            <BizKpiCard
-              label="Today's Appointments"
-              value={String(apptStats.total)}
-              hint={`${apptStats.completed} completed · ${apptStats.pending + apptStats.confirmed} upcoming`}
-              icon={<CalendarDays className="h-5 w-5" />}
-              tone="blue"
-              href="/appointments"
-            />
-            <BizKpiCard
-              label="Pending Payments"
-              value={formatCurrency(pendingPayments, defaultCurrency)}
-              hint="Awaiting collection"
-              icon={<AlertCircle className="h-5 w-5" />}
-              tone="amber"
-              href="/appointments"
-            />
-            <BizKpiCard
-              label="Active Chats"
-              value={metrics ? metrics.activeConversations.current.toLocaleString() : "—"}
-              hint="WhatsApp conversations"
-              icon={<MessageCircle className="h-5 w-5" />}
-              tone="violet"
-              href="/inbox"
-            />
-          </div>
         </section>
 
-        <section className="space-y-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">02 / Performance</p>
-            <h2 className="mt-1 text-xl font-bold text-slate-950">Business performance</h2>
-            <p className="mt-1 text-sm text-slate-500">Key metrics compared with the previous period.</p>
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
-            {metricsLoading || !metrics ? (
-              Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)
-            ) : (
-              <>
-                <MetricCard
-                  title={t("activeConversations")}
-                  value={metrics.activeConversations.current.toLocaleString()}
-                  icon={MessageSquare}
-                  delta={{
-                    sign: metrics.activeConversations.previous,
-                    label: deltaLabel(metrics.activeConversations.previous, t("newTodayVsYesterday"), t("noChange", { suffix: t("newTodayVsYesterday") })),
-                  }}
-                />
-                <MetricCard
-                  title={t("newContactsToday")}
-                  value={metrics.newContactsToday.current.toLocaleString()}
-                  icon={UserPlus}
-                  delta={{
-                    sign: metrics.newContactsToday.current - metrics.newContactsToday.previous,
-                    label: deltaLabel(metrics.newContactsToday.current - metrics.newContactsToday.previous, t("vsYesterday"), t("noChange", { suffix: t("vsYesterday") })),
-                  }}
-                />
-                <MetricCard
-                  title={t("openDealsValue")}
-                  value={formatCurrency(metrics.openDealsValue, defaultCurrency)}
-                  icon={DollarSign}
-                  subtitle={t("openDeals", { count: metrics.openDealsCount })}
-                />
-                <MetricCard
-                  title={t("messagesSentToday")}
-                  value={metrics.messagesSentToday.current.toLocaleString()}
-                  icon={Send}
-                  delta={{
-                    sign: metrics.messagesSentToday.current - metrics.messagesSentToday.previous,
-                    label: deltaLabel(metrics.messagesSentToday.current - metrics.messagesSentToday.previous, t("vsYesterday"), t("noChange", { suffix: t("vsYesterday") })),
-                  }}
-                />
-              </>
-            )}
-          </div>
-        </section>
-
-        <section className="space-y-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">03 / Workflow</p>
-            <h2 className="mt-1 text-xl font-bold text-slate-950">Operations workspace</h2>
-            <p className="mt-1 text-sm text-slate-500">Manage today's schedule and access common actions.</p>
-          </div>
-          <div className="grid grid-cols-1 gap-4 2xl:grid-cols-3">
-            <div className="min-w-0 2xl:col-span-2">
-              <TodayScheduleCard
-                appointments={todayAppointments}
-                loading={appointmentsLoading}
-                stats={apptStats}
-                currency={defaultCurrency}
-              />
+        <section className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
+          <div className="min-w-0">
+            <div className="mb-4 flex items-center justify-between">
+              <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Schedule</p><h2 className="mt-1 text-lg font-bold">Today's appointments</h2></div>
+              <Link href="/appointments" className="text-sm font-semibold text-blue-700 hover:text-blue-900">View all <ArrowUpRight className="ml-1 inline h-4 w-4" /></Link>
             </div>
-            <div className="min-w-0">
-              <QuickActionsCard />
+            <TodayScheduleCard appointments={todayAppointments} loading={appointmentsLoading} stats={apptStats} currency={defaultCurrency} />
+          </div>
+          <div className="min-w-0">
+            <div className="mb-4"><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Shortcuts</p><h2 className="mt-1 text-lg font-bold">Quick actions</h2></div>
+            <QuickActionsCard />
+            <div className={`${card} mt-5 p-5`}>
+              <div className="flex items-center gap-2"><CreditCard className="h-5 w-5 text-amber-600" /><h3 className="font-bold">Payment overview</h3></div>
+              <p className="mt-3 text-2xl font-bold">{formatCurrency(pendingPayments, defaultCurrency)}</p>
+              <p className="mt-1 text-xs text-slate-500">Outstanding appointment amounts</p>
+              <Link href="/appointments" className="mt-4 inline-flex items-center text-sm font-semibold text-blue-700">Review payments <ChevronRight className="ml-1 h-4 w-4" /></Link>
             </div>
           </div>
         </section>
 
-        <section className="space-y-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">04 / Intelligence</p>
-            <h2 className="mt-1 text-xl font-bold text-slate-950">Analytics & insights</h2>
-            <p className="mt-1 text-sm text-slate-500">Conversation trends, pipeline value and customer response quality.</p>
-          </div>
-          <div className="grid grid-cols-1 gap-4 2xl:grid-cols-5">
-            <div className="min-w-0 2xl:col-span-3">
-              <ConversationsChartCard
-                series={series}
-                loading={seriesLoading}
-                range={range}
-                onRangeChange={handleRangeChange}
-              />
-            </div>
-            <div className="min-w-0 2xl:col-span-2">
-              <PipelineDonutCard data={pipeline} loading={pipelineLoading} currency={defaultCurrency} />
-            </div>
+        <section>
+          <div className="mb-4"><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Analytics</p><h2 className="mt-1 text-lg font-bold">Business insights</h2><p className="mt-1 text-sm text-slate-500">Based on activity recorded in your workspace.</p></div>
+          <div className="grid gap-5 xl:grid-cols-5">
+            <div className="min-w-0 xl:col-span-3"><ConversationsChartCard series={series} loading={seriesLoading} range={range} onRangeChange={handleRangeChange} /></div>
+            <div className="min-w-0 xl:col-span-2"><PipelineDonutCard data={pipeline} loading={pipelineLoading} currency={defaultCurrency} /></div>
           </div>
         </section>
 
-        <section className="grid grid-cols-1 gap-4 2xl:grid-cols-2">
-          {topDoctors.length > 0 && (
-            <div className="min-w-0 space-y-3">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">05 / Team</p>
-                <h2 className="mt-1 text-xl font-bold text-slate-950">Doctor performance</h2>
-                <p className="mt-1 text-sm text-slate-500">Appointment load distribution.</p>
-              </div>
-              <TopDoctorsCard doctors={topDoctors} />
-            </div>
-          )}
-          <div className="min-w-0 space-y-3">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">Service quality</p>
-              <h2 className="mt-1 text-xl font-bold text-slate-950">Response performance</h2>
-              <p className="mt-1 text-sm text-slate-500">How quickly your team responds to customers.</p>
-            </div>
-            <ResponseTimeCard data={responseTime} loading={responseTimeLoading} />
-          </div>
+        <section className="grid gap-5 xl:grid-cols-2">
+          {topDoctors.length > 0 && <div className="min-w-0"><div className="mb-4"><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Team</p><h2 className="mt-1 text-lg font-bold">Doctor activity</h2></div><TopDoctorsCard doctors={topDoctors} /></div>}
+          <div className="min-w-0"><div className="mb-4"><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Service quality</p><h2 className="mt-1 text-lg font-bold">Response performance</h2></div><ResponseTimeCard data={responseTime} loading={responseTimeLoading} /></div>
         </section>
 
-        <section className="space-y-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">06 / Workspace</p>
-            <h2 className="mt-1 text-xl font-bold text-slate-950">Recent activity</h2>
-            <p className="mt-1 text-sm text-slate-500">Latest events across your workspace.</p>
-          </div>
+        <section>
+          <div className="mb-4"><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Workspace</p><h2 className="mt-1 text-lg font-bold">Recent activity</h2></div>
           <ActivityFeedCard items={activity} loading={activityLoading} />
         </section>
 
-        <footer className="flex flex-col justify-between gap-2 border-t border-slate-200 pt-5 text-xs text-slate-500 sm:flex-row sm:items-center">
-          <p>© {new Date().getFullYear()} ZIVEXO CRM · Business management workspace</p>
-          <p className="inline-flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            Workspace overview
-          </p>
+        <footer className="flex flex-col justify-between gap-2 border-t border-slate-200 pt-5 text-xs text-slate-500 sm:flex-row">
+          <p>© {new Date().getFullYear()} ZIVEXO CRM</p><p>Clinic management workspace</p>
         </footer>
       </div>
-    </div>
-  );
-}
-
-
-// ==================== SECTION HEADER ====================
-
-function SectionHeader({
-  icon,
-  label,
-  description,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  description?: string;
-}) {
-  return (
-    <div className="flex items-end justify-between gap-4">
-      <div className="flex items-center gap-2.5">
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-slate-100 to-slate-200 text-slate-600">
-          {icon}
-        </span>
-        <div>
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-            {label}
-          </h2>
-          {description && (
-            <p className="text-[11px] text-slate-500">{description}</p>
-          )}
-        </div>
-      </div>
-      <span className="h-px flex-1 bg-gradient-to-r from-slate-200 to-transparent" />
     </div>
   );
 }
@@ -1105,13 +949,13 @@ function ConversationsChartCard({
   const ranges: RangeDays[] = [7, 30, 90];
 
   const total = useMemo(
-    () => data.reduce((s, p: any) => s + (p.count || 0), 0),
+    () => data.reduce((sum, point) => sum + point.incoming + point.outgoing, 0),
     [data]
   );
   const avg = data.length ? Math.round(total / data.length) : 0;
   const peak = useMemo(() => {
     if (!data.length) return 0;
-    return Math.max(...data.map((p: any) => p.count || 0));
+    return Math.max(...data.map((point) => point.incoming + point.outgoing));
   }, [data]);
 
   return (
@@ -1209,7 +1053,7 @@ function ConversationsChartCard({
                   vertical={false}
                 />
                 <XAxis
-                  dataKey="label"
+                  dataKey="day"
                   stroke="#94a3b8"
                   fontSize={11}
                   tickLine={false}
@@ -1231,11 +1075,21 @@ function ConversationsChartCard({
                 />
                 <Line
                   type="monotone"
-                  dataKey="count"
-                  stroke="url(#lineGrad)"
+                  dataKey="incoming"
+                  name="Incoming"
+                  stroke="#3b82f6"
                   strokeWidth={2.5}
-                  dot={{ r: 3, fill: "#3b82f6", strokeWidth: 0 }}
-                  activeDot={{ r: 5, fill: "#3b82f6" }}
+                  dot={false}
+                  activeDot={{ r: 5 }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="outgoing"
+                  name="Outgoing"
+                  stroke="#8b5cf6"
+                  strokeWidth={2.5}
+                  dot={false}
+                  activeDot={{ r: 5 }}
                 />
               </LineChart>
             </ResponsiveContainer>
@@ -1257,12 +1111,12 @@ function PipelineDonutCard({
   loading: boolean;
   currency: string;
 }) {
-  const rawData = data as any;
-  const items: Array<{ label: string; value: number }> =
-    rawData?.items ||
-    rawData?.stages ||
-    rawData?.breakdown ||
-    (Array.isArray(rawData) ? rawData : []);
+  const items: Array<{ label: string; value: number }> = (data?.stages || [])
+    .map((stage) => ({
+      label: stage.name,
+      value: stage.totalValue,
+    }))
+    .filter((stage) => stage.value > 0);
   const COLORS = [
     "#3b82f6",
     "#8b5cf6",
@@ -1380,19 +1234,23 @@ function ResponseTimeCard({
   data: ResponseTimeSummary | null;
   loading: boolean;
 }) {
-  const buckets = ((data as any)?.buckets || []) as Array<{
-    label: string;
-    count: number;
-  }>;
-  const avgSeconds = (data as any)?.avgSeconds || 0;
-  const medianSeconds = (data as any)?.medianSeconds || 0;
+  const dayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const buckets = (data?.buckets || []).map((bucket) => ({
+    label: dayLabels[bucket.dow] || "—",
+    avgMinutes: bucket.avgMinutes,
+    samples: bucket.samples,
+  }));
 
-  const fmt = (s: number) =>
-    s < 60
-      ? `${Math.round(s)}s`
-      : s < 3600
-      ? `${Math.round(s / 60)}m`
-      : `${(s / 3600).toFixed(1)}h`;
+  const formatMinutes = (minutes: number | null) => {
+    if (minutes === null || !Number.isFinite(minutes)) return "—";
+    if (minutes < 1) return `${Math.round(minutes * 60)}s`;
+    if (minutes < 60) return `${Math.round(minutes)}m`;
+    const hours = Math.floor(minutes / 60);
+    const remainingMinutes = Math.round(minutes % 60);
+    return remainingMinutes
+      ? `${hours}h ${remainingMinutes}m`
+      : `${hours}h`;
+  };
 
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -1404,26 +1262,26 @@ function ResponseTimeCard({
           <div>
             <h3 className="text-sm font-bold text-slate-900">Response Time</h3>
             <p className="text-[11px] text-slate-500">
-              How fast you reply to patients
+              Average first reply time by day
             </p>
           </div>
         </div>
         <div className="flex items-center gap-3">
           <div className="text-right">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              Avg
+              This week
             </p>
             <p className="text-sm font-bold text-emerald-600">
-              {fmt(avgSeconds)}
+              {formatMinutes(data?.thisWeekAvg ?? null)}
             </p>
           </div>
           <div className="h-8 w-px bg-slate-200" />
           <div className="text-right">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              Median
+              Last week
             </p>
             <p className="text-sm font-bold text-blue-600">
-              {fmt(medianSeconds)}
+              {formatMinutes(data?.lastWeekAvg ?? null)}
             </p>
           </div>
         </div>
@@ -1434,14 +1292,14 @@ function ResponseTimeCard({
           <div className="flex h-[200px] items-center justify-center">
             <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-emerald-500" />
           </div>
-        ) : buckets.length === 0 ? (
+        ) : !buckets.some((bucket) => bucket.avgMinutes !== null) ? (
           <div className="flex h-[200px] flex-col items-center justify-center text-center">
             <Zap className="h-8 w-8 text-slate-300" />
             <p className="mt-2 text-sm font-semibold text-slate-600">
-              No data yet
+              No response data yet
             </p>
             <p className="text-xs text-slate-500">
-              Response stats will appear here.
+              Stats appear after a customer message receives a reply.
             </p>
           </div>
         ) : (
@@ -1451,12 +1309,6 @@ function ResponseTimeCard({
                 data={buckets}
                 margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
               >
-                <defs>
-                  <linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#10b981" />
-                    <stop offset="100%" stopColor="#34d399" />
-                  </linearGradient>
-                </defs>
                 <CartesianGrid
                   strokeDasharray="3 3"
                   stroke="#e2e8f0"
@@ -1474,6 +1326,7 @@ function ResponseTimeCard({
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
+                  tickFormatter={(value) => formatMinutes(Number(value))}
                 />
                 <Tooltip
                   contentStyle={{
@@ -1482,13 +1335,19 @@ function ResponseTimeCard({
                     boxShadow: "0 4px 12px rgba(0,0,0,0.06)",
                     fontSize: 12,
                   }}
+                  formatter={(value: any, _name: any, item: any) => [
+                    value === null ? "No data" : formatMinutes(Number(value)),
+                    `Average · ${item.payload.samples} replies`,
+                  ]}
                   cursor={{ fill: "rgba(16,185,129,0.06)" }}
                 />
                 <Bar
-                  dataKey="count"
-                  fill="url(#barGrad)"
+                  dataKey="avgMinutes"
+                  name="Average reply time"
+                  fill="#10b981"
                   radius={[6, 6, 0, 0]}
                   maxBarSize={44}
+                  isAnimationActive={false}
                 />
               </BarChart>
             </ResponsiveContainer>
