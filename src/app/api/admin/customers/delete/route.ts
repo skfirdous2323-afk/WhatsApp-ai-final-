@@ -36,7 +36,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (targetUserId === adminUser.id) {
-      return NextResponse.json({ error: "You cannot delete your own admin account." }, { status: 403 });
+      return NextResponse.json(
+        { error: "You cannot deactivate your own admin account." },
+        { status: 403 }
+      );
     }
 
     const {
@@ -49,75 +52,81 @@ export async function POST(req: NextRequest) {
     }
 
     if (isAdmin(targetUser.email)) {
-      return NextResponse.json({ error: "Admin accounts cannot be deleted from Customers." }, { status: 403 });
+      return NextResponse.json(
+        { error: "Admin accounts cannot be deactivated from Customers." },
+        { status: 403 }
+      );
     }
 
     const { data: profile, error: profileError } = await supabaseAdmin
       .from("profiles")
-      .select("user_id")
+      .select("user_id, account_id")
       .eq("user_id", targetUserId)
       .maybeSingle();
 
     if (profileError) throw profileError;
 
-    if (!profile) {
-      return NextResponse.json({ error: "Customer profile not found." }, { status: 404 });
+    if (!profile?.account_id) {
+      return NextResponse.json(
+        { error: "Customer is not linked to a CRM account." },
+        { status: 404 }
+      );
     }
 
-    const { data: ownedAccount, error: accountError } = await supabaseAdmin
+    const { data: account, error: accountError } = await supabaseAdmin
       .from("accounts")
-      .select("id")
-      .eq("owner_user_id", targetUserId)
-      .limit(1);
+      .select("id, owner_user_id, deleted_at")
+      .eq("id", profile.account_id)
+      .maybeSingle();
 
     if (accountError) throw accountError;
 
-    if (ownedAccount?.length) {
+    if (!account) {
+      return NextResponse.json({ error: "CRM account not found." }, { status: 404 });
+    }
+
+    if (account.owner_user_id !== targetUserId) {
+      return NextResponse.json(
+        { error: "Select the CRM account owner to deactivate the entire account." },
+        { status: 409 }
+      );
+    }
+
+    if (account.deleted_at) {
       return NextResponse.json({
-        error: "This user owns a CRM account. Transfer ownership or close the account before deleting this user.",
-      }, { status: 409 });
+        success: true,
+        alreadyDeactivated: true,
+        message: "This CRM account is already deactivated. Its data remains preserved.",
+      });
     }
 
-    const protectedChecks = [
-      { table: "clinic_payment_submissions", column: "user_id", label: "payment submission records" },
-      { table: "billing_payments", column: "user_id", label: "payment history" },
-      { table: "account_subscriptions", column: "user_id", label: "subscription history" },
-      { table: "clinic_payment_submissions", column: "verified_by", label: "payment verification records" },
-    ];
+    const { data: updatedAccount, error: updateError } = await supabaseAdmin
+      .from("accounts")
+      .update({ deleted_at: new Date().toISOString() })
+      .eq("id", account.id)
+      .is("deleted_at", null)
+      .select("id")
+      .maybeSingle();
 
-    for (const check of protectedChecks) {
-      const { data, error } = await supabaseAdmin
-        .from(check.table)
-        .select("id")
-        .eq(check.column, targetUserId)
-        .limit(1);
+    if (updateError) throw updateError;
 
-      if (error) throw error;
-
-      if (data?.length) {
-        return NextResponse.json({
-          error: `This user has protected ${check.label}. The account cannot be deleted.`,
-        }, { status: 409 });
-      }
-    }
-
-    const { error: deleteError } =
-      await supabaseAdmin.auth.admin.deleteUser(targetUserId);
-
-    if (deleteError) {
-      console.error("Admin customer deletion failed:", deleteError.message);
-
+    if (!updatedAccount) {
       return NextResponse.json({
-        error: "Account deletion was blocked by protected database records. No protected billing or ownership records were removed.",
-      }, { status: 409 });
+        success: true,
+        alreadyDeactivated: true,
+        message: "This CRM account is already deactivated. Its data remains preserved.",
+      });
     }
-
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Admin customer deletion error:", error);
 
     return NextResponse.json({
-      error: "Could not delete this customer account. Please check the server logs.",
+      success: true,
+      message: "CRM account deactivated. All CRM data and login accounts remain preserved.",
+    });
+  } catch (error) {
+    console.error("Admin customer deactivation error:", error);
+
+    return NextResponse.json({
+      error: "Could not deactivate this CRM account. Please check the server logs.",
     }, { status: 500 });
   }
 }

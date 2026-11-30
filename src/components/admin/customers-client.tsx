@@ -117,10 +117,10 @@ export function CustomersClient({ customers, totalCount }: Props) {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.error || "Account delete করা যায়নি।");
+        throw new Error(result.error || "CRM account deactivate করা যায়নি।");
       }
 
-      setDeleteSuccess("Customer account successfully deleted.");
+      setDeleteSuccess("CRM account successfully deactivated. All data has been preserved.");
       setDeleteTarget(null);
       router.refresh();
     } catch (error) {
@@ -401,7 +401,7 @@ export function CustomersClient({ customers, totalCount }: Props) {
                           className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <Trash2 size={14} />
-                          Delete
+                          Deactivate account
                         </button>
                       </td>
                     </tr>
@@ -449,7 +449,7 @@ export function CustomersClient({ customers, totalCount }: Props) {
                         className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-40"
                       >
                         <Trash2 size={13} />
-                        Delete account
+                        Deactivate account
                       </button>
                     </div>
                   </div>
@@ -478,13 +478,13 @@ export function CustomersClient({ customers, totalCount }: Props) {
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
               <AlertTriangle size={24} />
             </div>
-            <h2 id="delete-customer-title" className="text-lg font-bold text-slate-900">Delete customer account?</h2>
+            <h2 id="delete-customer-title" className="text-lg font-bold text-slate-900">Deactivate customer account?</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">
-              You are about to permanently delete <strong>{getDisplayName(deleteTarget)}</strong>
-              {deleteTarget.email ? <> ({deleteTarget.email})</> : ""}. This action cannot be undone.
+              You are about to deactivate the CRM account owned by <strong>{getDisplayName(deleteTarget)}</strong>
+              {deleteTarget.email ? <> ({deleteTarget.email})</> : ""}. The owner and all team members will lose access to this CRM account.
             </p>
             <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-800">
-              Related user data may also be deleted. Accounts with ownership or protected billing records will be blocked.
+              All CRM data—including contacts, conversations, appointments and billing history—will remain safely stored. Owner and team members’ login accounts will not be deleted.
             </p>
             {deleteError && (
               <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{deleteError}</p>
@@ -508,7 +508,7 @@ export function CustomersClient({ customers, totalCount }: Props) {
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
               >
                 {deletingUserId ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
-                {deletingUserId ? "Deleting..." : "Permanently delete"}
+                {deletingUserId ? "Deactivating..." : "Deactivate account"}
               </button>
             </div>
           </div>

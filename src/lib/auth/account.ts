@@ -160,7 +160,7 @@ export async function getCurrentAccount(): Promise<AccountContext> {
   if (!account) {
     // account_id points at no readable account row — orphaned profile
     // or an RLS gap. Same "can't scope this user" outcome as above.
-    throw new ForbiddenError("Profile is not linked to an account");
+    throw new ForbiddenError("CRM account is deactivated or unavailable. Please contact support.");
   }
 
   return {

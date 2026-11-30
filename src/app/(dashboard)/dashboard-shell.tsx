@@ -12,7 +12,7 @@ import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
 // client components can't export Next's metadata object.
 
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, profile, profileLoading, account } = useAuth();
   const router = useRouter();
 
   // Sidebar drawer state — only used on mobile. On lg+ the sidebar is
@@ -21,12 +21,19 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
 
   useEffect(() => {
-    if (!loading && !user) {
-      router.push("/login");
-    }
-  }, [user, loading, router]);
+    if (loading) return;
 
-  if (loading) {
+    if (!user) {
+      router.replace("/login");
+      return;
+    }
+
+    if (!profileLoading && profile?.account_id && !account) {
+      router.replace("/account-deactivated");
+    }
+  }, [user, loading, profileLoading, profile?.account_id, account, router]);
+
+  if (loading || (user && profileLoading)) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
@@ -37,7 +44,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!user) return null;
+  if (!user || (profile?.account_id && !account)) return null;
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
