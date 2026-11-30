@@ -10,7 +10,12 @@ import {
   SlidersHorizontal,
   Mail,
   X,
+  Trash2,
+  AlertTriangle,
+  Loader2,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 
 type Customer = {
   id: string;
@@ -37,6 +42,35 @@ function getInitials(name: string | null) {
     .toUpperCase();
 }
 
+function nameFromEmail(email: string | null) {
+  if (!email) return "Unnamed User";
+
+  let local = email.split("@")[0].replace(/\d+$/, "");
+  if (!local) return "Unnamed User";
+
+  // Common email username patterns: skfirdous -> Sk Firdous, finaltest -> Final Test.
+  if (/^sk[a-z]{3,}$/i.test(local)) {
+    local = "sk " + local.slice(2);
+  } else if (/^[a-z]+test$/i.test(local) && local.length > 4) {
+    local = local.slice(0, -4) + " test";
+  } else {
+    local = local
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .replace(/[._-]+/g, " ");
+  }
+
+  return local
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(" ") || "Unnamed User";
+}
+
+function getDisplayName(customer: Customer) {
+  return customer.full_name?.trim() || nameFromEmail(customer.email);
+}
+
 function formatDate(date: string | null) {
   if (!date) return "—";
   const parsed = new Date(date);
@@ -49,8 +83,52 @@ function formatDate(date: string | null) {
 }
 
 export function CustomersClient({ customers, totalCount }: Props) {
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const [selectedRole, setSelectedRole] = useState("all");
+  const [deleteTarget, setDeleteTarget] = useState<Customer | null>(null);
+  const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteSuccess, setDeleteSuccess] = useState("");
+
+  async function handleDeleteCustomer() {
+    if (!deleteTarget?.user_id) return;
+
+    setDeletingUserId(deleteTarget.user_id);
+    setDeleteError("");
+
+    try {
+      const supabase = createClient();
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+
+      if (sessionError || !session?.access_token) {
+        throw new Error("Admin session পাওয়া যায়নি। আবার login করুন।");
+      }
+
+      const response = await fetch("/api/admin/customers/delete", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ userId: deleteTarget.user_id }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Account delete করা যায়নি।");
+      }
+
+      setDeleteSuccess("Customer account successfully deleted.");
+      setDeleteTarget(null);
+      router.refresh();
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "কিছু সমস্যা হয়েছে।");
+    } finally {
+      setDeletingUserId(null);
+    }
+  }
 
   const roles = useMemo(
     () => Array.from(new Set(customers.map((customer) => customer.role || "user"))).sort(),
@@ -63,7 +141,7 @@ export function CustomersClient({ customers, totalCount }: Props) {
     return customers.filter((customer) => {
       const matchesSearch =
         !query ||
-        (customer.full_name || "").toLowerCase().includes(query) ||
+        getDisplayName(customer).toLowerCase().includes(query) ||
         (customer.email || "").toLowerCase().includes(query) ||
         (customer.user_id || "").toLowerCase().includes(query) ||
         customer.id.toLowerCase().includes(query);
@@ -266,6 +344,7 @@ export function CustomersClient({ customers, totalCount }: Props) {
                     <th className="px-6 py-4">Account role</th>
                     <th className="px-6 py-4">Registered date</th>
                     <th className="px-6 py-4">User ID</th>
+                    <th className="px-6 py-4 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -277,11 +356,11 @@ export function CustomersClient({ customers, totalCount }: Props) {
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-100 to-indigo-100 text-xs font-bold text-blue-700">
-                            {getInitials(customer.full_name)}
+                            {getInitials(getDisplayName(customer))}
                           </div>
                           <div className="min-w-0">
                             <p className="truncate text-sm font-semibold text-slate-800">
-                              {customer.full_name || "Unnamed User"}
+                              {getDisplayName(customer)}
                             </p>
                             <p className="mt-0.5 text-xs text-slate-400">
                               CRM account
@@ -311,6 +390,20 @@ export function CustomersClient({ customers, totalCount }: Props) {
                       <td className="px-6 py-4 font-mono text-xs text-slate-500">
                         {customer.user_id?.slice(0, 8) || "—"}
                       </td>
+                      <td className="px-6 py-4 text-right">
+                        <button
+                          type="button"
+                          disabled={!customer.user_id}
+                          onClick={() => {
+                            setDeleteError("");
+                            setDeleteTarget(customer);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <Trash2 size={14} />
+                          Delete
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -322,12 +415,12 @@ export function CustomersClient({ customers, totalCount }: Props) {
                 <article key={customer.id} className="p-4">
                   <div className="flex items-start gap-3">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-100 to-indigo-100 text-xs font-bold text-blue-700">
-                      {getInitials(customer.full_name)}
+                      {getInitials(getDisplayName(customer))}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="truncate text-sm font-semibold text-slate-900">
-                          {customer.full_name || "Unnamed User"}
+                          {getDisplayName(customer)}
                         </h3>
                         <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold capitalize text-blue-700">
                           {customer.role || "User"}
@@ -346,6 +439,18 @@ export function CustomersClient({ customers, totalCount }: Props) {
                           ID: {customer.user_id?.slice(0, 8) || "—"}
                         </span>
                       </div>
+                      <button
+                        type="button"
+                        disabled={!customer.user_id}
+                        onClick={() => {
+                          setDeleteError("");
+                          setDeleteTarget(customer);
+                        }}
+                        className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-40"
+                      >
+                        <Trash2 size={13} />
+                        Delete account
+                      </button>
                     </div>
                   </div>
                 </article>
@@ -359,6 +464,56 @@ export function CustomersClient({ customers, totalCount }: Props) {
           users: {totalCount.toLocaleString("en-IN")}.
         </div>
       </section>
+
+      {deleteSuccess && (
+        <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          {deleteSuccess}
+          <button type="button" onClick={() => setDeleteSuccess("")} className="ml-3 font-bold">×</button>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div role="dialog" aria-modal="true" aria-labelledby="delete-customer-title" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
+              <AlertTriangle size={24} />
+            </div>
+            <h2 id="delete-customer-title" className="text-lg font-bold text-slate-900">Delete customer account?</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              You are about to permanently delete <strong>{getDisplayName(deleteTarget)}</strong>
+              {deleteTarget.email ? <> ({deleteTarget.email})</> : ""}. This action cannot be undone.
+            </p>
+            <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-800">
+              Related user data may also be deleted. Accounts with ownership or protected billing records will be blocked.
+            </p>
+            {deleteError && (
+              <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{deleteError}</p>
+            )}
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={deletingUserId !== null}
+                onClick={() => {
+                  setDeleteTarget(null);
+                  setDeleteError("");
+                }}
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingUserId !== null}
+                onClick={handleDeleteCustomer}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {deletingUserId ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+                {deletingUserId ? "Deleting..." : "Permanently delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
