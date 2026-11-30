@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
@@ -55,14 +56,18 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     <aside className="flex h-full w-[260px] flex-col bg-[#101b33] text-white">
       <div className="flex h-[76px] items-center justify-between border-b border-white/10 px-6">
         <Link href="/admin" className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500 shadow-lg shadow-blue-500/20">
-            <span className="text-lg font-black">Z</span>
-          </div>
-          <div>
-            <p className="text-lg font-bold tracking-wide">ZIVEXO</p>
-            <p className="text-[10px] font-semibold uppercase tracking-[2px] text-blue-300">
+          <div className="flex flex-col items-start gap-1">
+            <Image
+              src="/branding/zivexo-logo.png"
+              alt="ZIVEXO"
+              width={145}
+              height={44}
+              priority
+              className="h-9 w-auto max-w-[145px] object-contain"
+            />
+            <span className="pl-1 text-[9px] font-semibold uppercase tracking-[2px] text-blue-300">
               Company Console
-            </p>
+            </span>
           </div>
         </Link>
         <button
