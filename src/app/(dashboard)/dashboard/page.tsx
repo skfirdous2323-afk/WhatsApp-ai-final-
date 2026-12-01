@@ -239,36 +239,43 @@ export default function DashboardPage() {
 
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-6 pb-8">
-      <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <p className="text-sm font-medium text-slate-500">
-            {new Date().toLocaleDateString("en-IN", {
-              weekday: "long", day: "numeric", month: "long", year: "numeric",
-            })}
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            Good day, {firstName}
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {clinic?.clinic_name || "Your clinic"} · Here&apos;s your clinic overview.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => void loadDashboard(true)}
-            disabled={refreshing}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-60"
-          >
-            <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
-            Refresh
-          </button>
-          <Link
-            href="/appointments/book"
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
-          >
-            <Plus className="h-4 w-4" />
-            New appointment
-          </Link>
+      <section className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white px-5 py-6 shadow-sm sm:px-7 sm:py-7">
+        <div className="pointer-events-none absolute -right-12 -top-20 h-56 w-56 rounded-full bg-blue-50/80 blur-3xl" />
+        <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+          <div className="min-w-0">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-600">
+              {new Date().toLocaleDateString("en-IN", {
+                weekday: "long", day: "numeric", month: "long", year: "numeric",
+              })}
+            </p>
+            <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
+              Welcome back, {firstName}
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 sm:text-[15px]">
+              Your clinic at a glance. Track appointments, monitor collections, and manage your daily work.
+            </p>
+            <div className="mt-4 inline-flex max-w-full items-center rounded-lg border border-blue-100 bg-blue-50/70 px-3 py-1.5 text-xs font-semibold text-blue-700">
+              <span className="mr-2 h-2 w-2 shrink-0 rounded-full bg-blue-600" />
+              <span className="truncate">{clinic?.clinic_name || "Your clinic"}</span>
+            </div>
+          </div>
+          <div className="relative flex shrink-0 flex-wrap gap-2">
+            <button
+              onClick={() => void loadDashboard(true)}
+              disabled={refreshing}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+            <Link
+              href="/appointments/book"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 hover:shadow-md"
+            >
+              <Plus className="h-4 w-4" />
+              New appointment
+            </Link>
+          </div>
         </div>
       </section>
 
