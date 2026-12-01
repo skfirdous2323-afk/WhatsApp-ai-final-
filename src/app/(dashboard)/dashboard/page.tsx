@@ -94,6 +94,7 @@ export default function DashboardPage() {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [receivedToday, setReceivedToday] = useState(0);
+  const [receivedThisMonth, setReceivedThisMonth] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -128,8 +129,10 @@ export default function DashboardPage() {
       const now = new Date();
       const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       const tomorrowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
 
-      const [appointmentResult, doctorResult, contactResult, paymentResult] = await Promise.all([
+      const [appointmentResult, doctorResult, contactResult, paymentResult, monthlyPaymentResult] = await Promise.all([
         clinicData
           ? supabase
               .from("appointments")
@@ -161,18 +164,33 @@ export default function DashboardPage() {
               .gte("paid_at", todayStart.toISOString())
               .lt("paid_at", tomorrowStart.toISOString())
           : Promise.resolve({ data: [], error: null }),
+        clinicData
+          ? supabase
+              .from("appointments")
+              .select("amount, status")
+              .eq("clinic_id", clinicData.id)
+              .eq("payment_status", "paid")
+              .gte("paid_at", monthStart.toISOString())
+              .lt("paid_at", nextMonthStart.toISOString())
+          : Promise.resolve({ data: [], error: null }),
       ]);
 
       if (appointmentResult.error) throw appointmentResult.error;
       if (doctorResult.error) throw doctorResult.error;
       if (contactResult.error) throw contactResult.error;
       if (paymentResult.error) throw paymentResult.error;
+      if (monthlyPaymentResult.error) throw monthlyPaymentResult.error;
 
       setAppointments((appointmentResult.data || []) as Appointment[]);
       setDoctors((doctorResult.data || []) as Doctor[]);
       setContacts((contactResult.data || []) as Contact[]);
       setReceivedToday(
         (paymentResult.data || [])
+          .filter((item) => isActive(item.status || ""))
+          .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+      );
+      setReceivedThisMonth(
+        (monthlyPaymentResult.data || [])
           .filter((item) => isActive(item.status || ""))
           .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
       );
@@ -314,6 +332,13 @@ export default function DashboardPage() {
           title="Received today"
           value={money(receivedToday)}
           note="Paid appointments recorded today"
+          icon={<Wallet className="h-5 w-5" />}
+          tone="green"
+        />
+        <MetricCard
+          title="This Month Total Collection"
+          value={money(receivedThisMonth)}
+          note="Payments actually received this month"
           icon={<Wallet className="h-5 w-5" />}
           tone="green"
         />
