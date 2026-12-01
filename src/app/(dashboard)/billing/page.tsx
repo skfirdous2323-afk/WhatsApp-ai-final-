@@ -31,6 +31,8 @@ type InvoiceItem = {
 
 type Invoice = {
   id: string;
+  appointment_id: string | null;
+  invoice_status: "active" | "void";
   invoice_number: number;
   patient_name: string;
   patient_phone: string | null;
@@ -74,6 +76,7 @@ const inputClass =
   "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100";
 
 function statusStyle(status: string) {
+  if (status === "void") return "bg-slate-100 text-slate-600";
   if (status === "paid") return "bg-emerald-50 text-emerald-700";
   if (status === "partial") return "bg-blue-50 text-blue-700";
   return "bg-amber-50 text-amber-700";
@@ -161,12 +164,15 @@ export default function BillingPage() {
   const paid = Math.min(total, Math.max(0, Number(amountPaid) || 0));
   const due = Math.max(0, total - paid);
 
-  const stats = useMemo(() => ({
-    bills: invoices.length,
-    billed: invoices.reduce((sum, row) => sum + Number(row.total || 0), 0),
-    received: invoices.reduce((sum, row) => sum + Number(row.amount_paid || 0), 0),
-    due: invoices.reduce((sum, row) => sum + Number(row.amount_due || 0), 0),
-  }), [invoices]);
+  const stats = useMemo(() => {
+    const activeInvoices = invoices.filter((row) => row.invoice_status !== "void");
+    return {
+      bills: activeInvoices.length,
+      billed: activeInvoices.reduce((sum, row) => sum + Number(row.total || 0), 0),
+      received: activeInvoices.reduce((sum, row) => sum + Number(row.amount_paid || 0), 0),
+      due: activeInvoices.reduce((sum, row) => sum + Number(row.amount_due || 0), 0),
+    };
+  }, [invoices]);
 
   const filteredInvoices = invoices.filter((invoice) => {
     const query = search.trim().toLowerCase();
@@ -176,7 +182,9 @@ export default function BillingPage() {
       invoiceLabel(invoice.invoice_number).toLowerCase().includes(query) ||
       (invoice.patient_phone || "").includes(query);
     return matchesSearch &&
-      (statusFilter === "all" || invoice.payment_status === statusFilter);
+      (statusFilter === "all" ||
+        (statusFilter === "void" ? invoice.invoice_status === "void" :
+          invoice.invoice_status !== "void" && invoice.payment_status === statusFilter));
   });
 
   function resetForm() {
@@ -356,7 +364,8 @@ export default function BillingPage() {
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search invoice, patient or phone..." className={`${inputClass} pl-10`} />
           </label>
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputClass}>
-            <option value="all">All payment statuses</option>
+            <option value="all">All invoice statuses</option>
+            <option value="void">Void</option>
             <option value="paid">Paid</option>
             <option value="partial">Partial</option>
             <option value="due">Due</option>
@@ -397,7 +406,7 @@ export default function BillingPage() {
                   <td className="px-5 py-4 text-right font-semibold text-slate-800">{formatCurrency(invoice.total, currency)}</td>
                   <td className="px-5 py-4 text-right font-semibold text-emerald-700">{formatCurrency(invoice.amount_paid, currency)}</td>
                   <td className="px-5 py-4 text-right font-semibold text-amber-700">{formatCurrency(invoice.amount_due, currency)}</td>
-                  <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold capitalize ${statusStyle(invoice.payment_status)}`}>{invoice.payment_status}</span></td>
+                  <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold capitalize ${statusStyle(invoice.invoice_status === "void" ? "void" : invoice.payment_status)}`}>{invoice.invoice_status === "void" ? "Void" : invoice.payment_status}</span></td>
                   <td className="px-5 py-4">
                     <div className="flex justify-end gap-1">
                       <button title="View invoice" onClick={() => setSelectedInvoice(invoice)} className="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-blue-700"><Eye size={17} /></button>
@@ -530,6 +539,7 @@ export default function BillingPage() {
                 <div><h2 className="text-2xl font-extrabold">INVOICE</h2><p className="mt-1 text-sm text-slate-500">Clinic billing statement</p></div>
                 <div className="text-right"><p className="font-bold">{invoiceLabel(selectedInvoice.invoice_number)}</p><p className="mt-1 text-sm text-slate-500">{selectedInvoice.invoice_date}</p></div>
               </div>
+              {selectedInvoice.invoice_status === "void" && <div className="rounded-lg border border-slate-300 bg-slate-100 px-4 py-3 text-center font-bold tracking-wide text-slate-600">VOID INVOICE</div>}
               <div><p className="text-xs font-bold uppercase text-slate-400">Bill to</p><p className="mt-1 text-lg font-bold">{selectedInvoice.patient_name}</p><p className="text-sm text-slate-500">{selectedInvoice.patient_phone || ""}</p>{selectedInvoice.doctor_name && <p className="mt-1 text-sm">Doctor: {selectedInvoice.doctor_name}</p>}</div>
               <table className="w-full text-sm"><thead><tr className="border-b border-slate-200 text-left"><th className="py-3">Description</th><th className="py-3 text-right">Qty</th><th className="py-3 text-right">Price</th><th className="py-3 text-right">Amount</th></tr></thead><tbody>{(selectedInvoice.items || []).map((item, i) => <tr key={i} className="border-b border-slate-100"><td className="py-3">{item.name}</td><td className="py-3 text-right">{item.quantity}</td><td className="py-3 text-right">{formatCurrency(item.unit_price, currency)}</td><td className="py-3 text-right">{formatCurrency(item.total, currency)}</td></tr>)}</tbody></table>
               <div className="ml-auto max-w-xs space-y-2 text-sm"><div className="flex justify-between"><span>Subtotal</span><span>{formatCurrency(selectedInvoice.subtotal, currency)}</span></div><div className="flex justify-between"><span>Discount</span><span>{formatCurrency(selectedInvoice.discount, currency)}</span></div><div className="flex justify-between border-t border-slate-200 pt-3 text-base font-extrabold"><span>Total</span><span>{formatCurrency(selectedInvoice.total, currency)}</span></div><div className="flex justify-between text-emerald-700"><span>Paid</span><span>{formatCurrency(selectedInvoice.amount_paid, currency)}</span></div><div className="flex justify-between font-bold text-amber-700"><span>Due</span><span>{formatCurrency(selectedInvoice.amount_due, currency)}</span></div></div>
@@ -538,7 +548,7 @@ export default function BillingPage() {
             </div>
             <div className="mt-6 flex justify-end gap-2 print:hidden">
               <button onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white"><Printer size={16} /> Print / Save PDF</button>
-              <button onClick={() => shareWhatsApp(selectedInvoice)} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700"><MessageCircle size={16} /> WhatsApp</button>
+              <button disabled={selectedInvoice.invoice_status === "void"} onClick={() => shareWhatsApp(selectedInvoice)} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"><MessageCircle size={16} /> WhatsApp</button>
             </div>
           </div>
         </div>
