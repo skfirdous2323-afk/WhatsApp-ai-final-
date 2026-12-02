@@ -126,6 +126,7 @@ export default function CustomerManagementPage() {
   const [paymentsLoading, setPaymentsLoading] = useState(false);
   const [paymentActionId, setPaymentActionId] = useState<string | null>(null);
   const [markPaidLoadingId, setMarkPaidLoadingId] = useState<string | null>(null);
+  const [paymentConfirmationAppointment, setPaymentConfirmationAppointment] = useState<Appointment | null>(null);
   const [paymentUtrs, setPaymentUtrs] = useState<Record<string, string>>({});
   const [paymentError, setPaymentError] = useState("");
 
@@ -688,11 +689,13 @@ export default function CustomerManagementPage() {
 
   const markAppointmentPaid = async (appointment: Appointment) => {
     if (markPaidLoadingId) return;
+    setPaymentError("");
+    setPaymentConfirmationAppointment(appointment);
+  };
 
-    const confirmed = window.confirm(
-      `Have you actually received ${formatCurrency(Number(appointment.amount) || 0, defaultCurrency)} from ${appointment.patient_name || "this patient"}? Only confirm after checking the payment.`
-    );
-    if (!confirmed) return;
+  const confirmAppointmentPaymentReceived = async () => {
+    const appointment = paymentConfirmationAppointment;
+    if (!appointment || markPaidLoadingId) return;
 
     setMarkPaidLoadingId(appointment.id);
     setPaymentError("");
@@ -706,6 +709,7 @@ export default function CustomerManagementPage() {
       if (!response.ok || !result.success) {
         throw new Error(result.error || "Could not mark this payment as paid.");
       }
+      setPaymentConfirmationAppointment(null);
       await loadData();
     } catch (err) {
       setPaymentError(err instanceof Error ? err.message : "Could not update this payment.");
@@ -2042,6 +2046,60 @@ export default function CustomerManagementPage() {
         onOpenChange={setFormOpen}
         onSaved={() => void loadData()}
       />
+
+      {paymentConfirmationAppointment && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !markPaidLoadingId) {
+              setPaymentConfirmationAppointment(null);
+            }
+          }}
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="payment-confirm-title"
+            aria-describedby="payment-confirm-description"
+            className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          >
+            <div className="p-6">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                <CreditCard size={23} />
+              </div>
+              <h2 id="payment-confirm-title" className="text-lg font-bold text-slate-900">
+                Confirm Payment Received
+              </h2>
+              <p id="payment-confirm-description" className="mt-2 text-sm leading-6 text-slate-600">
+                Have you actually received {formatCurrency(Number(paymentConfirmationAppointment.amount) || 0, defaultCurrency)} from {paymentConfirmationAppointment.patient_name || "this patient"}? Only confirm after checking the payment.
+              </p>
+              {paymentError && (
+                <p className="mt-3 text-sm font-medium text-red-600">{paymentError}</p>
+              )}
+            </div>
+            <div className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-6 py-4 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setPaymentConfirmationAppointment(null)}
+                disabled={Boolean(markPaidLoadingId)}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Not Received Yet
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmAppointmentPaymentReceived()}
+                disabled={Boolean(markPaidLoadingId)}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {markPaidLoadingId && <Loader2 size={15} className="animate-spin" />}
+                Confirm Payment Received
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
     </main>
   );
 }
