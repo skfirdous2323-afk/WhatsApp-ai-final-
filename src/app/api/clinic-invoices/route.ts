@@ -9,6 +9,7 @@ type InvoiceItemInput = {
 };
 
 const money = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+const GST_RATES = [0, 5, 12, 18, 28];
 
 export async function GET() {
   try {
@@ -21,7 +22,7 @@ export async function GET() {
 
     const { data: clinic, error: clinicError } = await supabase
       .from("clinics")
-      .select("id")
+      .select("id, clinic_name, clinic_logo, logo_url, gst_enabled, gstin, gst_registered_name, gst_state_code, gst_state_name")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(1)
@@ -67,7 +68,7 @@ export async function GET() {
         .limit(200),
       supabase
         .from("clinic_services")
-        .select("id, service_name, description, price, duration_minutes")
+        .select("id, service_name, description, price, duration_minutes, gst_applicable, gst_rate")
         .eq("clinic_id", clinic.id)
         .eq("is_active", true)
         .order("service_name", { ascending: true }),
@@ -96,6 +97,7 @@ export async function GET() {
       patients: patientResult.data ?? [],
       doctors: doctorResult.data ?? [],
       services: serviceResult.data ?? [],
+      clinic: { clinic_name: clinic.clinic_name, clinic_logo: clinic.clinic_logo, logo_url: clinic.logo_url, gst_enabled: clinic.gst_enabled, gstin: clinic.gstin, gst_registered_name: clinic.gst_registered_name, gst_state_code: clinic.gst_state_code, gst_state_name: clinic.gst_state_name },
     });
   } catch (error) {
     console.error("Clinic invoices GET error:", error);
@@ -126,7 +128,7 @@ export async function POST(request: Request) {
 
     const { data: clinic, error: clinicError } = await supabase
       .from("clinics")
-      .select("id")
+      .select("id, gst_enabled, gstin, gst_registered_name, gst_state_code, gst_state_name")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(1)
@@ -184,6 +186,13 @@ export async function POST(request: Request) {
       quantity: number;
       unit_price: number;
       total: number;
+      gst_applicable: boolean;
+      gst_rate: number;
+      taxable_amount: number;
+      tax_amount: number;
+      cgst_amount: number;
+      sgst_amount: number;
+      igst_amount: number;
     }> = [];
 
     for (const rawItem of body.items as InvoiceItemInput[]) {
@@ -199,6 +208,8 @@ export async function POST(request: Request) {
       let name = typeof rawItem.name === "string" ? rawItem.name.trim() : "";
       let unitPrice = Number(rawItem.unit_price);
       let serviceId: string | null = null;
+      let gstApplicable = false;
+      let gstRate = 0;
 
       if (rawItem.service_id) {
         if (typeof rawItem.service_id !== "string") {
@@ -207,7 +218,7 @@ export async function POST(request: Request) {
 
         const { data: service, error: serviceError } = await supabase
           .from("clinic_services")
-          .select("id, service_name, price")
+          .select("id, service_name, price, gst_applicable, gst_rate")
           .eq("id", rawItem.service_id)
           .eq("clinic_id", clinic.id)
           .eq("is_active", true)
@@ -220,6 +231,12 @@ export async function POST(request: Request) {
         name = service.service_name;
         unitPrice = Number(service.price);
         serviceId = service.id;
+        gstApplicable = service.gst_applicable === true;
+        gstRate = Number(service.gst_rate ?? 0);
+
+        if (!GST_RATES.includes(gstRate)) {
+          return NextResponse.json({ error: "Invalid service GST rate." }, { status: 400 });
+        }
       }
 
       if (
@@ -238,6 +255,13 @@ export async function POST(request: Request) {
         quantity,
         unit_price: money(unitPrice),
         total: money(quantity * unitPrice),
+        gst_applicable: gstApplicable,
+        gst_rate: gstRate,
+        taxable_amount: money(quantity * unitPrice),
+        tax_amount: 0,
+        cgst_amount: 0,
+        sgst_amount: 0,
+        igst_amount: 0,
       });
     }
 
@@ -257,6 +281,79 @@ export async function POST(request: Request) {
     }
 
     const total = money(subtotal - discount);
+
+    const gstEnabled = clinic.gst_enabled === true;
+    const sellerStateCode =
+      typeof clinic.gst_state_code === "string" ? clinic.gst_state_code.trim() : "";
+    const requestedPlaceOfSupply =
+      typeof body.place_of_supply_state_code === "string"
+        ? body.place_of_supply_state_code.trim()
+        : "";
+    const placeOfSupplyStateCode = requestedPlaceOfSupply || sellerStateCode;
+
+    if (placeOfSupplyStateCode && !/^\d{2}$/.test(placeOfSupplyStateCode)) {
+      return NextResponse.json({ error: "Invalid place of supply state code." }, { status: 400 });
+    }
+
+    const hasTaxableItems = gstEnabled && items.some(
+      (item) => item.gst_applicable && item.gst_rate > 0
+    );
+
+    if (hasTaxableItems && (!sellerStateCode || !placeOfSupplyStateCode)) {
+      return NextResponse.json({
+        error: "Please configure the clinic GST state and place of supply before creating a GST invoice.",
+      }, { status: 400 });
+    }
+
+    const isInterState =
+      hasTaxableItems && sellerStateCode !== placeOfSupplyStateCode;
+
+    let remainingDiscount = discount;
+    let totalTax = 0;
+    let cgstAmount = 0;
+    let sgstAmount = 0;
+    let igstAmount = 0;
+    let taxableSubtotal = 0;
+
+    items.forEach((item, index) => {
+      const allocatedDiscount =
+        index === items.length - 1
+          ? remainingDiscount
+          : subtotal > 0
+            ? money(discount * (item.total / subtotal))
+            : 0;
+
+      remainingDiscount = money(remainingDiscount - allocatedDiscount);
+
+      const discountedGross = money(item.total - allocatedDiscount);
+      const taxable = gstEnabled && item.gst_applicable && item.gst_rate > 0;
+      const baseAmount = taxable
+        ? money(discountedGross / (1 + item.gst_rate / 100))
+        : discountedGross;
+      const tax = taxable ? money(discountedGross - baseAmount) : 0;
+
+      item.taxable_amount = baseAmount;
+      item.tax_amount = tax;
+
+      if (taxable && isInterState) {
+        item.igst_amount = tax;
+        igstAmount = money(igstAmount + tax);
+      } else if (taxable) {
+        item.cgst_amount = money(tax / 2);
+        item.sgst_amount = money(tax - item.cgst_amount);
+        cgstAmount = money(cgstAmount + item.cgst_amount);
+        sgstAmount = money(sgstAmount + item.sgst_amount);
+      }
+
+      taxableSubtotal = money(taxableSubtotal + baseAmount);
+      totalTax = money(totalTax + tax);
+    });
+
+    const gstTreatment =
+      totalTax <= 0
+        ? gstEnabled ? "exempt" : "none"
+        : isInterState ? "inter_state" : "intra_state";
+
     if (total <= 0) {
       return NextResponse.json({ error: "Invoice total must be greater than zero." }, { status: 400 });
     }
@@ -318,6 +415,19 @@ export async function POST(request: Request) {
         payment_status: paymentStatus,
         payment_method: paymentMethod,
         notes,
+        taxable_subtotal: taxableSubtotal,
+        total_tax: totalTax,
+        cgst_rate: 0,
+        cgst_amount: cgstAmount,
+        sgst_rate: 0,
+        sgst_amount: sgstAmount,
+        igst_rate: 0,
+        igst_amount: igstAmount,
+        seller_gstin: gstEnabled ? clinic.gstin : null,
+        seller_registered_name: gstEnabled ? clinic.gst_registered_name : null,
+        seller_state_code: gstEnabled ? sellerStateCode || null : null,
+        place_of_supply_state_code: gstEnabled ? placeOfSupplyStateCode || null : null,
+        gst_treatment: gstTreatment,
       })
       .select("*")
       .single();

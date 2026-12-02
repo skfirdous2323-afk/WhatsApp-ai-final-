@@ -13,6 +13,7 @@ import { SecurityPanel } from '@/components/settings/security-panel';
 import { AppearancePanel } from '@/components/settings/appearance-panel';
 import { WhatsAppConfig } from '@/components/settings/whatsapp-config';
 import { MembersTab } from '@/components/settings/members-tab';
+import { BillingGstSettings } from '@/components/settings/billing-gst-settings';
 import {
   resolveSection,
   type SettingsSection,
@@ -71,6 +72,7 @@ function SettingsPageInner() {
     appearance: <AppearancePanel />,
     whatsapp: <WhatsAppConfig />,
     members: <MembersTab />,
+    'billing-gst': <BillingGstSettings />,
   };
 
   return (

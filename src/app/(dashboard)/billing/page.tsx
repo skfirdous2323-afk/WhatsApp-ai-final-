@@ -27,6 +27,13 @@ type InvoiceItem = {
   quantity: number;
   unit_price: number;
   total: number;
+  gst_applicable?: boolean;
+  gst_rate?: number;
+  taxable_amount?: number;
+  tax_amount?: number;
+  cgst_amount?: number;
+  sgst_amount?: number;
+  igst_amount?: number;
 };
 
 type Invoice = {
@@ -47,6 +54,27 @@ type Invoice = {
   payment_status: "paid" | "partial" | "due";
   payment_method: string | null;
   notes: string | null;
+  taxable_subtotal?: number | null;
+  total_tax?: number | null;
+  cgst_amount?: number | null;
+  sgst_amount?: number | null;
+  igst_amount?: number | null;
+  seller_gstin?: string | null;
+  seller_registered_name?: string | null;
+  seller_state_code?: string | null;
+  place_of_supply_state_code?: string | null;
+  gst_treatment?: string | null;
+};
+
+type ClinicBranding = {
+  clinic_name: string | null;
+  clinic_logo: string | null;
+  logo_url: string | null;
+  gst_enabled: boolean | null;
+  gstin: string | null;
+  gst_registered_name: string | null;
+  gst_state_code: string | null;
+  gst_state_name: string | null;
 };
 
 type Patient = { id: string; name: string | null; phone: string | null };
@@ -87,6 +115,7 @@ export default function BillingPage() {
   const currency = authCurrency === "USD" || !authCurrency ? "INR" : authCurrency;
 
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [clinic, setClinic] = useState<ClinicBranding | null>(null);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [services, setServices] = useState<Service[]>([]);
@@ -141,6 +170,7 @@ export default function BillingPage() {
       if (!response.ok) throw new Error(data.error || "Could not load billing data.");
 
       setInvoices(data.invoices || []);
+      setClinic(data.clinic || null);
       setPatients(data.patients || []);
       setDoctors(data.doctors || []);
       setServices(data.services || []);
@@ -535,14 +565,36 @@ export default function BillingPage() {
               <button onClick={() => setSelectedInvoice(null)} className="rounded-lg p-2 hover:bg-slate-100"><X /></button>
             </div>
             <div id="invoice-print" className="space-y-6 text-slate-900">
-              <div className="flex justify-between border-b border-slate-200 pb-5">
-                <div><h2 className="text-2xl font-extrabold">INVOICE</h2><p className="mt-1 text-sm text-slate-500">Clinic billing statement</p></div>
-                <div className="text-right"><p className="font-bold">{invoiceLabel(selectedInvoice.invoice_number)}</p><p className="mt-1 text-sm text-slate-500">{selectedInvoice.invoice_date}</p></div>
+              <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-5">
+                <div className="flex min-w-0 items-start gap-3">
+                  {(clinic?.logo_url || clinic?.clinic_logo) && <img src={clinic.logo_url || clinic.clinic_logo || ""} alt="Clinic logo" className="h-14 w-14 rounded-lg object-contain" />}
+                  <div className="min-w-0">
+                    <h2 className="text-xl font-extrabold">{clinic?.clinic_name || selectedInvoice.seller_registered_name || "Clinic"}</h2>
+                    <p className="mt-1 text-sm text-slate-500">INVOICE · Clinic billing statement</p>
+                    {selectedInvoice.seller_gstin && <p className="mt-1 text-xs text-slate-600">GSTIN: {selectedInvoice.seller_gstin}</p>}
+                    {selectedInvoice.seller_state_code && <p className="text-xs text-slate-500">State code: {selectedInvoice.seller_state_code}</p>}
+                  </div>
+                </div>
+                <div className="shrink-0 text-right"><p className="font-bold">{invoiceLabel(selectedInvoice.invoice_number)}</p><p className="mt-1 text-sm text-slate-500">{selectedInvoice.invoice_date}</p>{selectedInvoice.place_of_supply_state_code && <p className="mt-1 text-xs text-slate-500">Place of supply: {selectedInvoice.place_of_supply_state_code}</p>}</div>
               </div>
               {selectedInvoice.invoice_status === "void" && <div className="rounded-lg border border-slate-300 bg-slate-100 px-4 py-3 text-center font-bold tracking-wide text-slate-600">VOID INVOICE</div>}
               <div><p className="text-xs font-bold uppercase text-slate-400">Bill to</p><p className="mt-1 text-lg font-bold">{selectedInvoice.patient_name}</p><p className="text-sm text-slate-500">{selectedInvoice.patient_phone || ""}</p>{selectedInvoice.doctor_name && <p className="mt-1 text-sm">Doctor: {selectedInvoice.doctor_name}</p>}</div>
-              <table className="w-full text-sm"><thead><tr className="border-b border-slate-200 text-left"><th className="py-3">Description</th><th className="py-3 text-right">Qty</th><th className="py-3 text-right">Price</th><th className="py-3 text-right">Amount</th></tr></thead><tbody>{(selectedInvoice.items || []).map((item, i) => <tr key={i} className="border-b border-slate-100"><td className="py-3">{item.name}</td><td className="py-3 text-right">{item.quantity}</td><td className="py-3 text-right">{formatCurrency(item.unit_price, currency)}</td><td className="py-3 text-right">{formatCurrency(item.total, currency)}</td></tr>)}</tbody></table>
-              <div className="ml-auto max-w-xs space-y-2 text-sm"><div className="flex justify-between"><span>Subtotal</span><span>{formatCurrency(selectedInvoice.subtotal, currency)}</span></div><div className="flex justify-between"><span>Discount</span><span>{formatCurrency(selectedInvoice.discount, currency)}</span></div><div className="flex justify-between border-t border-slate-200 pt-3 text-base font-extrabold"><span>Total</span><span>{formatCurrency(selectedInvoice.total, currency)}</span></div><div className="flex justify-between text-emerald-700"><span>Paid</span><span>{formatCurrency(selectedInvoice.amount_paid, currency)}</span></div><div className="flex justify-between font-bold text-amber-700"><span>Due</span><span>{formatCurrency(selectedInvoice.amount_due, currency)}</span></div></div>
+              <table className="w-full text-sm"><thead><tr className="border-b border-slate-200 text-left"><th className="py-3">Description</th><th className="py-3 text-right">Qty</th><th className="py-3 text-right">Price</th><th className="py-3 text-right">GST</th><th className="py-3 text-right">Amount</th></tr></thead><tbody>{(selectedInvoice.items || []).map((item, i) => <tr key={i} className="border-b border-slate-100"><td className="py-3">{item.name}</td><td className="py-3 text-right">{item.quantity}</td><td className="py-3 text-right">{formatCurrency(item.unit_price, currency)}</td><td className="py-3 text-right">{item.gst_applicable ? `${item.gst_rate || 0}% · ${formatCurrency(item.tax_amount || 0, currency)}` : "—"}</td><td className="py-3 text-right">{formatCurrency(item.total, currency)}</td></tr>)}</tbody></table>
+              <div className="ml-auto max-w-xs space-y-2 text-sm">
+                <div className="flex justify-between"><span>Subtotal</span><span>{formatCurrency(selectedInvoice.subtotal, currency)}</span></div>
+                <div className="flex justify-between"><span>Discount</span><span>{formatCurrency(selectedInvoice.discount, currency)}</span></div>
+                {((selectedInvoice.total_tax || 0) > 0 || selectedInvoice.gst_treatment === "exempt") && <>
+                  <div className="flex justify-between"><span>Taxable value</span><span>{formatCurrency(selectedInvoice.taxable_subtotal ?? Math.max(0, selectedInvoice.subtotal - selectedInvoice.discount), currency)}</span></div>
+                  {(selectedInvoice.cgst_amount || 0) > 0 && <div className="flex justify-between"><span>CGST</span><span>{formatCurrency(selectedInvoice.cgst_amount || 0, currency)}</span></div>}
+                  {(selectedInvoice.sgst_amount || 0) > 0 && <div className="flex justify-between"><span>SGST</span><span>{formatCurrency(selectedInvoice.sgst_amount || 0, currency)}</span></div>}
+                  {(selectedInvoice.igst_amount || 0) > 0 && <div className="flex justify-between"><span>IGST</span><span>{formatCurrency(selectedInvoice.igst_amount || 0, currency)}</span></div>}
+                  {(selectedInvoice.total_tax || 0) > 0 && <div className="flex justify-between font-medium"><span>Total GST (included)</span><span>{formatCurrency(selectedInvoice.total_tax || 0, currency)}</span></div>}
+                  {selectedInvoice.gst_treatment === "exempt" && <p className="text-right text-xs text-slate-500">GST-exempt services</p>}
+                </>}
+                <div className="flex justify-between border-t border-slate-200 pt-3 text-base font-extrabold"><span>Total</span><span>{formatCurrency(selectedInvoice.total, currency)}</span></div>
+                <div className="flex justify-between text-emerald-700"><span>Paid</span><span>{formatCurrency(selectedInvoice.amount_paid, currency)}</span></div>
+                <div className="flex justify-between font-bold text-amber-700"><span>Due</span><span>{formatCurrency(selectedInvoice.amount_due, currency)}</span></div>
+              </div>
               {selectedInvoice.notes && <p className="border-t border-slate-200 pt-4 text-sm text-slate-600">Note: {selectedInvoice.notes}</p>}
               <p className="border-t border-slate-200 pt-4 text-center text-xs text-slate-400">Thank you.</p>
             </div>
