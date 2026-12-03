@@ -39,7 +39,7 @@ type InvoiceItem = {
 type Invoice = {
   id: string;
   appointment_id: string | null;
-  invoice_status: "active" | "void";
+  invoice_status: "draft" | "active" | "void";
   invoice_number: number;
   patient_name: string;
   patient_phone: string | null;
@@ -83,6 +83,8 @@ type Service = {
   id: string;
   service_name: string;
   price: number;
+  gst_applicable?: boolean;
+  gst_rate?: number;
 };
 
 type FormItem = {
@@ -104,6 +106,7 @@ const inputClass =
   "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100";
 
 function statusStyle(status: string) {
+  if (status === "draft") return "bg-violet-50 text-violet-700";
   if (status === "void") return "bg-slate-100 text-slate-600";
   if (status === "paid") return "bg-emerald-50 text-emerald-700";
   if (status === "partial") return "bg-blue-50 text-blue-700";
@@ -152,6 +155,10 @@ export default function BillingPage() {
   const [doctorId, setDoctorId] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(today());
   const [discount, setDiscount] = useState("0");
+  const [discountEnabled, setDiscountEnabled] = useState(false);
+  const [discountType, setDiscountType] = useState<"fixed" | "percentage">("fixed");
+  const [applyGst, setApplyGst] = useState(false);
+  const [finalizingDraft, setFinalizingDraft] = useState(false);
   const [amountPaid, setAmountPaid] = useState("0");
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [notes, setNotes] = useState("");
@@ -171,6 +178,7 @@ export default function BillingPage() {
 
       setInvoices(data.invoices || []);
       setClinic(data.clinic || null);
+      setApplyGst(data.clinic?.gst_enabled === true);
       setPatients(data.patients || []);
       setDoctors(data.doctors || []);
       setServices(data.services || []);
@@ -189,13 +197,40 @@ export default function BillingPage() {
     (sum, item) => sum + Math.max(0, item.quantity) * Math.max(0, item.unit_price),
     0
   );
-  const safeDiscount = Math.min(subtotal, Math.max(0, Number(discount) || 0));
+  const discountInput = discountEnabled ? Number(discount) : 0;
+  const safeDiscount = Math.min(
+    subtotal,
+    Math.max(0, discountType === "percentage" ? subtotal * discountInput / 100 : discountInput)
+  );
   const total = Math.max(0, subtotal - safeDiscount);
   const paid = Math.min(total, Math.max(0, Number(amountPaid) || 0));
   const due = Math.max(0, total - paid);
 
+  // Preview follows the API's GST-inclusive, proportional-discount calculation.
+  let remainingPreviewDiscount = safeDiscount;
+  let previewTax = 0;
+  let previewTaxable = 0;
+  items.forEach((item, index) => {
+    const gross = Math.round(Math.max(0, item.quantity) * Math.max(0, item.unit_price) * 100) / 100;
+    const allocated = index === items.length - 1
+      ? remainingPreviewDiscount
+      : subtotal > 0 ? Math.round(safeDiscount * gross / subtotal * 100) / 100 : 0;
+    remainingPreviewDiscount = Math.round((remainingPreviewDiscount - allocated) * 100) / 100;
+    const service = services.find((entry) => entry.id === item.service_id);
+    const taxable = applyGst && clinic?.gst_enabled === true &&
+      service?.gst_applicable === true && Number(service.gst_rate) > 0;
+    const discountedGross = Math.max(0, gross - allocated);
+    const base = taxable
+      ? Math.round(discountedGross / (1 + Number(service?.gst_rate) / 100) * 100) / 100
+      : discountedGross;
+    if (taxable) previewTaxable += base;
+    if (taxable) previewTax += Math.round((discountedGross - base) * 100) / 100;
+  });
+  previewTax = Math.round(previewTax * 100) / 100;
+  previewTaxable = Math.round(previewTaxable * 100) / 100;
+
   const stats = useMemo(() => {
-    const activeInvoices = invoices.filter((row) => row.invoice_status !== "void");
+    const activeInvoices = invoices.filter((row) => row.invoice_status === "active");
     return {
       bills: activeInvoices.length,
       billed: activeInvoices.reduce((sum, row) => sum + Number(row.total || 0), 0),
@@ -213,8 +248,9 @@ export default function BillingPage() {
       (invoice.patient_phone || "").includes(query);
     return matchesSearch &&
       (statusFilter === "all" ||
-        (statusFilter === "void" ? invoice.invoice_status === "void" :
-          invoice.invoice_status !== "void" && invoice.payment_status === statusFilter));
+        (statusFilter === "draft" ? invoice.invoice_status === "draft" :
+          statusFilter === "void" ? invoice.invoice_status === "void" :
+          invoice.invoice_status === "active" && invoice.payment_status === statusFilter));
   });
 
   function resetForm() {
@@ -224,6 +260,9 @@ export default function BillingPage() {
     setDoctorId("");
     setInvoiceDate(today());
     setDiscount("0");
+    setDiscountEnabled(false);
+    setDiscountType("fixed");
+    setApplyGst(clinic?.gst_enabled === true);
     setAmountPaid("0");
     setPaymentMethod("cash");
     setNotes("");
@@ -249,10 +288,18 @@ export default function BillingPage() {
       setError("Please check all invoice items.");
       return;
     }
+    if (discountEnabled && (!Number.isFinite(discountInput) || discountInput < 0 ||
+      (discountType === "percentage" ? discountInput > 100 : discountInput > subtotal))) {
+      setError("Please enter a valid discount.");
+      return;
+    }
     if (total <= 0) {
       setError("Invoice total must be greater than zero.");
       return;
     }
+
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const action = submitter?.value === "draft" ? "draft" : "active";
 
     setSaving(true);
     try {
@@ -271,9 +318,13 @@ export default function BillingPage() {
             quantity: item.quantity,
             unit_price: item.unit_price,
           })),
+          action,
+          discount_type: discountType,
+          discount_value: discountEnabled ? discountInput : 0,
           discount: safeDiscount,
-          amount_paid: paid,
-          payment_method: paymentMethod,
+          apply_gst: applyGst,
+          amount_paid: action === "draft" ? 0 : paid,
+          payment_method: action === "draft" ? null : paymentMethod,
           notes,
         }),
       });
@@ -281,7 +332,9 @@ export default function BillingPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Invoice could not be created.");
 
-      setSuccess(`Invoice ${invoiceLabel(data.invoice.invoice_number)} created successfully.`);
+      setSuccess(action === "draft"
+        ? `Draft ${invoiceLabel(data.invoice.invoice_number)} saved successfully.`
+        : `Invoice ${invoiceLabel(data.invoice.invoice_number)} created successfully.`);
       setShowForm(false);
       resetForm();
       await loadData();
@@ -293,11 +346,13 @@ export default function BillingPage() {
   }
 
   function printInvoice(invoice: Invoice) {
+    if (invoice.invoice_status !== "active") return;
     setSelectedInvoice(invoice);
     setPrintAfterOpen(true);
   }
 
   function shareWhatsApp(invoice: Invoice) {
+    if (invoice.invoice_status !== "active") return;
     if (!invoice.patient_phone) {
       setError("This patient has no phone number saved.");
       return;
@@ -311,6 +366,28 @@ export default function BillingPage() {
       `Due: ${formatCurrency(invoice.amount_due, currency)}`,
     ].join("\n");
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank");
+  }
+
+  async function finalizeDraft(invoice: Invoice) {
+    if (invoice.invoice_status !== "draft") return;
+    setFinalizingDraft(true);
+    setError("");
+    try {
+      const response = await fetch("/api/clinic-invoices", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invoice_id: invoice.id, amount_paid: 0 }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not finalize this draft.");
+      setSelectedInvoice(data.invoice);
+      setSuccess(`Invoice ${invoiceLabel(data.invoice.invoice_number)} is now active.`);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not finalize this draft.");
+    } finally {
+      setFinalizingDraft(false);
+    }
   }
 
   const statCards = [
@@ -395,6 +472,7 @@ export default function BillingPage() {
           </label>
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputClass}>
             <option value="all">All invoice statuses</option>
+            <option value="draft">Draft</option>
             <option value="void">Void</option>
             <option value="paid">Paid</option>
             <option value="partial">Partial</option>
@@ -436,12 +514,12 @@ export default function BillingPage() {
                   <td className="px-5 py-4 text-right font-semibold text-slate-800">{formatCurrency(invoice.total, currency)}</td>
                   <td className="px-5 py-4 text-right font-semibold text-emerald-700">{formatCurrency(invoice.amount_paid, currency)}</td>
                   <td className="px-5 py-4 text-right font-semibold text-amber-700">{formatCurrency(invoice.amount_due, currency)}</td>
-                  <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold capitalize ${statusStyle(invoice.invoice_status === "void" ? "void" : invoice.payment_status)}`}>{invoice.invoice_status === "void" ? "Void" : invoice.payment_status}</span></td>
+                  <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold capitalize ${statusStyle(invoice.invoice_status === "draft" ? "draft" : invoice.invoice_status === "void" ? "void" : invoice.payment_status)}`}>{invoice.invoice_status === "draft" ? "Draft" : invoice.invoice_status === "void" ? "Void" : invoice.payment_status}</span></td>
                   <td className="px-5 py-4">
                     <div className="flex justify-end gap-1">
                       <button title="View invoice" onClick={() => setSelectedInvoice(invoice)} className="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-blue-700"><Eye size={17} /></button>
-                      <button title="Print invoice" onClick={() => printInvoice(invoice)} className="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-blue-700"><Printer size={17} /></button>
-                      <button title="Share on WhatsApp" onClick={() => shareWhatsApp(invoice)} className="rounded-lg p-2 text-slate-500 hover:bg-emerald-50 hover:text-emerald-700"><MessageCircle size={17} /></button>
+                      <button title="Print invoice" disabled={invoice.invoice_status !== "active"} onClick={() => printInvoice(invoice)} className="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-30"><Printer size={17} /></button>
+                      <button title="Share on WhatsApp" disabled={invoice.invoice_status !== "active"} onClick={() => shareWhatsApp(invoice)} className="rounded-lg p-2 text-slate-500 hover:bg-emerald-50 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-30"><MessageCircle size={17} /></button>
                     </div>
                   </td>
                 </tr>
@@ -516,10 +594,45 @@ export default function BillingPage() {
               </div>
 
               <div className="grid gap-5 sm:grid-cols-2">
-                <div className="space-y-3">
-                  <label className="block text-sm font-semibold text-slate-700">Discount
-                    <input type="number" min="0" max={subtotal} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} className={`${inputClass} mt-1.5`} />
-                  </label>
+                <div className="space-y-4">
+                  {clinic?.gst_enabled === true && (
+                    <div className="rounded-xl border border-slate-200 p-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-bold text-slate-800">Apply GST</p>
+                          <p className="mt-1 text-xs text-slate-500">GST is included in service prices.</p>
+                        </div>
+                        <button type="button" aria-pressed={applyGst} onClick={() => setApplyGst((value) => !value)}
+                          className={`relative h-7 w-12 rounded-full transition ${applyGst ? "bg-blue-600" : "bg-slate-300"}`}>
+                          <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${applyGst ? "left-6" : "left-1"}`} />
+                        </button>
+                      </div>
+                      {!clinic.gst_state_code && <p className="mt-2 text-xs text-amber-700">Add your clinic GST state in Billing &amp; GST settings to issue a taxable invoice.</p>}
+                    </div>
+                  )}
+
+                  <div className="rounded-xl border border-slate-200 p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-bold text-slate-800">Discount</p>
+                        <p className="mt-1 text-xs text-slate-500">Apply a fixed amount or percentage.</p>
+                      </div>
+                      <button type="button" aria-pressed={discountEnabled} onClick={() => setDiscountEnabled((value) => !value)}
+                        className={`relative h-7 w-12 rounded-full transition ${discountEnabled ? "bg-blue-600" : "bg-slate-300"}`}>
+                        <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${discountEnabled ? "left-6" : "left-1"}`} />
+                      </button>
+                    </div>
+                    {discountEnabled && (
+                      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-2">
+                        <select value={discountType} onChange={(e) => setDiscountType(e.target.value as "fixed" | "percentage")} className={inputClass}>
+                          <option value="fixed">Fixed ₹</option>
+                          <option value="percentage">Percentage %</option>
+                        </select>
+                        <input type="number" min="0" max={discountType === "percentage" ? 100 : subtotal} step="0.01" value={discount}
+                          onChange={(e) => setDiscount(e.target.value)} className={inputClass} placeholder="Discount" />
+                      </div>
+                    )}
+                  </div>
                   <label className="block text-sm font-semibold text-slate-700">Amount received
                     <input type="number" min="0" max={total} step="0.01" value={amountPaid} onChange={(e) => setAmountPaid(e.target.value)} className={`${inputClass} mt-1.5`} />
                   </label>
@@ -536,8 +649,14 @@ export default function BillingPage() {
                   <h3 className="mb-4 font-bold text-slate-800">Invoice summary</h3>
                   <div className="space-y-3 text-sm">
                     <div className="flex justify-between text-slate-600"><span>Subtotal</span><span>{formatCurrency(subtotal, currency)}</span></div>
-                    <div className="flex justify-between text-slate-600"><span>Discount</span><span>- {formatCurrency(safeDiscount, currency)}</span></div>
-                    <div className="flex justify-between border-t border-slate-200 pt-3 font-extrabold text-slate-900"><span>Total</span><span>{formatCurrency(total, currency)}</span></div>
+                    {discountEnabled && <div className="flex justify-between text-slate-600"><span>Discount</span><span>- {formatCurrency(safeDiscount, currency)}</span></div>}
+                    {applyGst && clinic?.gst_enabled === true && (
+                      <>
+                        <div className="flex justify-between text-slate-600"><span>Taxable value</span><span>{formatCurrency(previewTaxable, currency)}</span></div>
+                        <div className="flex justify-between text-slate-600"><span>GST included</span><span>{formatCurrency(previewTax, currency)}</span></div>
+                      </>
+                    )}
+                    <div className="flex justify-between border-t border-slate-200 pt-3 font-extrabold text-slate-900"><span>Total payable</span><span>{formatCurrency(total, currency)}</span></div>
                     <div className="flex justify-between text-emerald-700"><span>Received</span><span>{formatCurrency(paid, currency)}</span></div>
                     <div className="flex justify-between font-bold text-amber-700"><span>Balance due</span><span>{formatCurrency(due, currency)}</span></div>
                   </div>
@@ -547,9 +666,13 @@ export default function BillingPage() {
 
               <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
                 <button type="button" onClick={() => setShowForm(false)} className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancel</button>
-                <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+                <button type="submit" name="action" value="draft" disabled={saving} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                  {saving ? <Loader2 size={17} className="animate-spin" /> : <FileText size={17} />}
+                  Save as Draft
+                </button>
+                <button type="submit" name="action" value="active" disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
                   {saving ? <Loader2 size={17} className="animate-spin" /> : <Plus size={17} />}
-                  {saving ? "Creating..." : "Create Invoice"}
+                  Bill Your Customer
                 </button>
               </div>
             </form>
@@ -584,14 +707,25 @@ export default function BillingPage() {
                   <p className="text-3xl font-black tracking-widest text-slate-200">INVOICE</p>
                   <p className="mt-1 text-lg font-extrabold">{invoiceLabel(selectedInvoice.invoice_number)}</p>
                   <p className="mt-1 text-xs text-slate-500">Invoice date: {selectedInvoice.invoice_date}</p>
-                  <span className={`mt-2 inline-flex rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${statusStyle(selectedInvoice.invoice_status === "void" ? "void" : selectedInvoice.amount_due <= 0 ? "paid" : selectedInvoice.amount_paid > 0 ? "partial" : "due")}`}>
-                    {selectedInvoice.invoice_status === "void" ? "Void" : selectedInvoice.amount_due <= 0 ? "Paid" : selectedInvoice.amount_paid > 0 ? "Partially Paid" : "Payment Due"}
+                  <span className={`mt-2 inline-flex rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${statusStyle(selectedInvoice.invoice_status === "draft" ? "draft" : selectedInvoice.invoice_status === "void" ? "void" : selectedInvoice.amount_due <= 0 ? "paid" : selectedInvoice.amount_paid > 0 ? "partial" : "due")}`}>
+                    {selectedInvoice.invoice_status === "draft" ? "Draft" : selectedInvoice.invoice_status === "void" ? "Void" : selectedInvoice.amount_due <= 0 ? "Paid" : selectedInvoice.amount_paid > 0 ? "Partially Paid" : "Payment Due"}
                   </span>
                 </div>
               </div>
 
               {selectedInvoice.invoice_status === "void" && (
                 <div className="border-2 border-slate-400 bg-slate-100 px-4 py-3 text-center text-sm font-black tracking-[0.3em] text-slate-600">VOID INVOICE</div>
+              )}
+              {selectedInvoice.invoice_status === "draft" && (
+                <div className="rounded-xl border border-violet-200 bg-violet-50 p-4">
+                  <p className="font-bold text-violet-800">This invoice is a draft</p>
+                  <p className="mt-1 text-sm text-violet-700">It is not yet billed to the customer and is excluded from collection totals.</p>
+                  <button disabled={finalizingDraft} onClick={() => finalizeDraft(selectedInvoice)}
+                    className="mt-3 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                    {finalizingDraft ? <Loader2 size={16} className="animate-spin" /> : <ReceiptText size={16} />}
+                    Bill Your Customer
+                  </button>
+                </div>
               )}
 
               <div className="grid grid-cols-2 gap-4">
@@ -637,7 +771,7 @@ export default function BillingPage() {
                   <div className="flex justify-between text-sm text-slate-600"><span>Subtotal</span><span>{formatCurrency(selectedInvoice.subtotal, currency)}</span></div>
                   <div className="flex justify-between text-sm text-slate-600"><span>Discount</span><span>− {formatCurrency(selectedInvoice.discount, currency)}</span></div>
                   {((selectedInvoice.total_tax || 0) > 0 || selectedInvoice.gst_treatment === "exempt") && <>
-                    <div className="flex justify-between border-t border-slate-100 pt-2 text-sm font-medium"><span>Taxable value</span><span>{formatCurrency(selectedInvoice.taxable_subtotal ?? Math.max(0, selectedInvoice.subtotal - selectedInvoice.discount), currency)}</span></div>
+                    <div className="flex justify-between border-t border-slate-100 pt-2 text-sm font-medium"><span>{selectedInvoice.gst_treatment === "exempt" ? "GST-exempt value" : "Taxable value"}</span><span>{formatCurrency(selectedInvoice.gst_treatment === "exempt" ? Math.max(0, selectedInvoice.subtotal - selectedInvoice.discount) : (selectedInvoice.taxable_subtotal ?? Math.max(0, selectedInvoice.subtotal - selectedInvoice.discount)), currency)}</span></div>
                     {(selectedInvoice.cgst_amount || 0) > 0 && <div className="flex justify-between text-sm text-slate-600"><span>CGST</span><span>{formatCurrency(selectedInvoice.cgst_amount || 0, currency)}</span></div>}
                     {(selectedInvoice.sgst_amount || 0) > 0 && <div className="flex justify-between text-sm text-slate-600"><span>SGST</span><span>{formatCurrency(selectedInvoice.sgst_amount || 0, currency)}</span></div>}
                     {(selectedInvoice.igst_amount || 0) > 0 && <div className="flex justify-between text-sm text-slate-600"><span>IGST</span><span>{formatCurrency(selectedInvoice.igst_amount || 0, currency)}</span></div>}
@@ -660,8 +794,8 @@ export default function BillingPage() {
               </div>
             </div>
             <div className="mt-6 flex justify-end gap-2 print:hidden">
-              <button onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white"><Printer size={16} /> Print / Save PDF</button>
-              <button disabled={selectedInvoice.invoice_status === "void"} onClick={() => shareWhatsApp(selectedInvoice)} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"><MessageCircle size={16} /> WhatsApp</button>
+              <button disabled={selectedInvoice.invoice_status !== "active"} onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"><Printer size={16} /> Print / Save PDF</button>
+              <button disabled={selectedInvoice.invoice_status !== "active"} onClick={() => shareWhatsApp(selectedInvoice)} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"><MessageCircle size={16} /> WhatsApp</button>
             </div>
           </div>
         </div>

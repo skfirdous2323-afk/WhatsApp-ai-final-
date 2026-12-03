@@ -266,12 +266,20 @@ export async function POST(request: Request) {
     }
 
     const subtotal = money(items.reduce((sum, item) => sum + item.total, 0));
-    const discount = money(Number(body.discount ?? 0));
-    const amountPaid = money(Number(body.amount_paid ?? 0));
+    const action = body.action === "draft" ? "draft" : "active";
+    const discountType = body.discount_type === "percentage" ? "percentage" : "fixed";
+    const discountInput = Number(body.discount_value ?? body.discount ?? 0);
+    const discount = discountType === "percentage"
+      ? money(subtotal * discountInput / 100)
+      : money(discountInput);
+    const amountPaid = action === "draft" ? 0 : money(Number(body.amount_paid ?? 0));
 
     if (
+      !Number.isFinite(discountInput) ||
       !Number.isFinite(discount) ||
       !Number.isFinite(amountPaid) ||
+      (discountType === "percentage" && (discountInput < 0 || discountInput > 100)) ||
+      (discountType === "fixed" && (discountInput < 0 || discountInput > subtotal)) ||
       discount < 0 ||
       discount > subtotal ||
       amountPaid < 0 ||
@@ -282,7 +290,7 @@ export async function POST(request: Request) {
 
     const total = money(subtotal - discount);
 
-    const gstEnabled = clinic.gst_enabled === true;
+    const gstEnabled = clinic.gst_enabled === true && body.apply_gst !== false;
     const sellerStateCode =
       typeof clinic.gst_state_code === "string" ? clinic.gst_state_code.trim() : "";
     const requestedPlaceOfSupply =
@@ -345,7 +353,7 @@ export async function POST(request: Request) {
         sgstAmount = money(sgstAmount + item.sgst_amount);
       }
 
-      taxableSubtotal = money(taxableSubtotal + baseAmount);
+      if (taxable) taxableSubtotal = money(taxableSubtotal + baseAmount);
       totalTax = money(totalTax + tax);
     });
 
@@ -362,9 +370,11 @@ export async function POST(request: Request) {
     const paymentStatus = amountDue === 0 ? "paid" : amountPaid > 0 ? "partial" : "due";
 
     const paymentMethod =
-      typeof body.payment_method === "string" && body.payment_method.trim()
-        ? body.payment_method.trim().slice(0, 50)
-        : null;
+      action === "draft"
+        ? null
+        : typeof body.payment_method === "string" && body.payment_method.trim()
+          ? body.payment_method.trim().slice(0, 50)
+          : null;
 
     const notes =
       typeof body.notes === "string" ? body.notes.trim().slice(0, 1000) || null : null;
@@ -400,6 +410,7 @@ export async function POST(request: Request) {
         clinic_id: clinic.id,
         user_id: user.id,
         invoice_number: 0,
+        invoice_status: action,
         patient_id: patientId,
         patient_name: patientName,
         patient_phone: patientPhone || null,
@@ -440,6 +451,90 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, invoice }, { status: 201 });
   } catch (error) {
     console.error("Clinic invoices POST error:", error);
+    return NextResponse.json({ error: "Something went wrong." }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const supabase = await createClient();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json({ error: "Please sign in again." }, { status: 401 });
+    }
+
+    const body = await request.json();
+    const invoiceId = typeof body?.invoice_id === "string" ? body.invoice_id : "";
+
+    if (!invoiceId) {
+      return NextResponse.json({ error: "Invoice ID is required." }, { status: 400 });
+    }
+
+    const { data: clinic, error: clinicError } = await supabase
+      .from("clinics")
+      .select("id")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (clinicError || !clinic?.id) {
+      return NextResponse.json({ error: "Your clinic could not be verified." }, { status: 403 });
+    }
+
+    const { data: draft, error: draftError } = await supabase
+      .from("clinic_invoices")
+      .select("*")
+      .eq("id", invoiceId)
+      .eq("clinic_id", clinic.id)
+      .eq("user_id", user.id)
+      .eq("invoice_status", "draft")
+      .maybeSingle();
+
+    if (draftError || !draft) {
+      return NextResponse.json({ error: "Draft invoice not found." }, { status: 404 });
+    }
+
+    const amountPaid = money(Number(body.amount_paid ?? 0));
+    const total = money(Number(draft.total));
+
+    if (!Number.isFinite(amountPaid) || amountPaid < 0 || amountPaid > total) {
+      return NextResponse.json({ error: "Invalid paid amount." }, { status: 400 });
+    }
+
+    const amountDue = money(total - amountPaid);
+    const paymentStatus = amountDue === 0 ? "paid" : amountPaid > 0 ? "partial" : "due";
+    const paymentMethod =
+      typeof body.payment_method === "string" && body.payment_method.trim()
+        ? body.payment_method.trim().slice(0, 50)
+        : null;
+
+    const { data: invoice, error: updateError } = await supabase
+      .from("clinic_invoices")
+      .update({
+        invoice_status: "active",
+        amount_paid: amountPaid,
+        amount_due: amountDue,
+        payment_status: paymentStatus,
+        payment_method: paymentMethod,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", invoiceId)
+      .eq("clinic_id", clinic.id)
+      .eq("user_id", user.id)
+      .eq("invoice_status", "draft")
+      .select("*")
+      .single();
+
+    if (updateError || !invoice) {
+      console.error("Draft invoice finalization failed:", updateError);
+      return NextResponse.json({ error: "Could not finalize this draft." }, { status: 500 });
+    }
+
+    return NextResponse.json({ success: true, invoice });
+  } catch (error) {
+    console.error("Clinic invoice PATCH error:", error);
     return NextResponse.json({ error: "Something went wrong." }, { status: 500 });
   }
 }
