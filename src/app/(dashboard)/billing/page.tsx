@@ -564,39 +564,100 @@ export default function BillingPage() {
               <div><h2 className="text-xl font-bold text-slate-900">Invoice details</h2><p className="text-sm text-slate-500">{invoiceLabel(selectedInvoice.invoice_number)}</p></div>
               <button onClick={() => setSelectedInvoice(null)} className="rounded-lg p-2 hover:bg-slate-100"><X /></button>
             </div>
-            <div id="invoice-print" className="space-y-6 text-slate-900">
-              <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-5">
-                <div className="flex min-w-0 items-start gap-3">
-                  {(clinic?.logo_url || clinic?.clinic_logo) && <img src={clinic.logo_url || clinic.clinic_logo || ""} alt="Clinic logo" className="h-14 w-14 rounded-lg object-contain" />}
+            <div id="invoice-print" className="invoice-paper space-y-6 text-slate-900">
+              <div className="flex items-start justify-between gap-5 border-b-2 border-slate-900 pb-5">
+                <div className="flex min-w-0 items-center gap-3">
+                  {(clinic?.logo_url || clinic?.clinic_logo) && (
+                    <img src={clinic.logo_url || clinic.clinic_logo || ""} alt="Clinic logo" className="h-16 w-16 rounded-xl border border-slate-100 object-contain p-1" />
+                  )}
                   <div className="min-w-0">
-                    <h2 className="text-xl font-extrabold">{clinic?.clinic_name || selectedInvoice.seller_registered_name || "Clinic"}</h2>
-                    <p className="mt-1 text-sm text-slate-500">INVOICE · Clinic billing statement</p>
-                    {selectedInvoice.seller_gstin && <p className="mt-1 text-xs text-slate-600">GSTIN: {selectedInvoice.seller_gstin}</p>}
-                    {selectedInvoice.seller_state_code && <p className="text-xs text-slate-500">State code: {selectedInvoice.seller_state_code}</p>}
+                    <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.2em] text-blue-700">Healthcare & Clinic</p>
+                    <h2 className="text-2xl font-extrabold tracking-tight">{clinic?.clinic_name || selectedInvoice.seller_registered_name || "Clinic"}</h2>
+                    {selectedInvoice.seller_registered_name && selectedInvoice.seller_registered_name !== clinic?.clinic_name && (
+                      <p className="mt-1 text-xs text-slate-500">Registered name: {selectedInvoice.seller_registered_name}</p>
+                    )}
+                    {selectedInvoice.seller_gstin && <p className="mt-2 text-xs font-semibold text-slate-700">GSTIN: {selectedInvoice.seller_gstin}</p>}
+                    {clinic?.gst_state_name && <p className="text-xs text-slate-500">{clinic.gst_state_name}{selectedInvoice.seller_state_code ? ` · State Code: ${selectedInvoice.seller_state_code}` : ""}</p>}
                   </div>
                 </div>
-                <div className="shrink-0 text-right"><p className="font-bold">{invoiceLabel(selectedInvoice.invoice_number)}</p><p className="mt-1 text-sm text-slate-500">{selectedInvoice.invoice_date}</p>{selectedInvoice.place_of_supply_state_code && <p className="mt-1 text-xs text-slate-500">Place of supply: {selectedInvoice.place_of_supply_state_code}</p>}</div>
+                <div className="shrink-0 text-right">
+                  <p className="text-3xl font-black tracking-widest text-slate-200">INVOICE</p>
+                  <p className="mt-1 text-lg font-extrabold">{invoiceLabel(selectedInvoice.invoice_number)}</p>
+                  <p className="mt-1 text-xs text-slate-500">Invoice date: {selectedInvoice.invoice_date}</p>
+                  <span className={`mt-2 inline-flex rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${statusStyle(selectedInvoice.invoice_status === "void" ? "void" : selectedInvoice.amount_due <= 0 ? "paid" : selectedInvoice.amount_paid > 0 ? "partial" : "due")}`}>
+                    {selectedInvoice.invoice_status === "void" ? "Void" : selectedInvoice.amount_due <= 0 ? "Paid" : selectedInvoice.amount_paid > 0 ? "Partially Paid" : "Payment Due"}
+                  </span>
+                </div>
               </div>
-              {selectedInvoice.invoice_status === "void" && <div className="rounded-lg border border-slate-300 bg-slate-100 px-4 py-3 text-center font-bold tracking-wide text-slate-600">VOID INVOICE</div>}
-              <div><p className="text-xs font-bold uppercase text-slate-400">Bill to</p><p className="mt-1 text-lg font-bold">{selectedInvoice.patient_name}</p><p className="text-sm text-slate-500">{selectedInvoice.patient_phone || ""}</p>{selectedInvoice.doctor_name && <p className="mt-1 text-sm">Doctor: {selectedInvoice.doctor_name}</p>}</div>
-              <table className="w-full text-sm"><thead><tr className="border-b border-slate-200 text-left"><th className="py-3">Description</th><th className="py-3 text-right">Qty</th><th className="py-3 text-right">Price</th><th className="py-3 text-right">GST</th><th className="py-3 text-right">Amount</th></tr></thead><tbody>{(selectedInvoice.items || []).map((item, i) => <tr key={i} className="border-b border-slate-100"><td className="py-3">{item.name}</td><td className="py-3 text-right">{item.quantity}</td><td className="py-3 text-right">{formatCurrency(item.unit_price, currency)}</td><td className="py-3 text-right">{item.gst_applicable ? `${item.gst_rate || 0}% · ${formatCurrency(item.tax_amount || 0, currency)}` : "—"}</td><td className="py-3 text-right">{formatCurrency(item.total, currency)}</td></tr>)}</tbody></table>
-              <div className="ml-auto max-w-xs space-y-2 text-sm">
-                <div className="flex justify-between"><span>Subtotal</span><span>{formatCurrency(selectedInvoice.subtotal, currency)}</span></div>
-                <div className="flex justify-between"><span>Discount</span><span>{formatCurrency(selectedInvoice.discount, currency)}</span></div>
-                {((selectedInvoice.total_tax || 0) > 0 || selectedInvoice.gst_treatment === "exempt") && <>
-                  <div className="flex justify-between"><span>Taxable value</span><span>{formatCurrency(selectedInvoice.taxable_subtotal ?? Math.max(0, selectedInvoice.subtotal - selectedInvoice.discount), currency)}</span></div>
-                  {(selectedInvoice.cgst_amount || 0) > 0 && <div className="flex justify-between"><span>CGST</span><span>{formatCurrency(selectedInvoice.cgst_amount || 0, currency)}</span></div>}
-                  {(selectedInvoice.sgst_amount || 0) > 0 && <div className="flex justify-between"><span>SGST</span><span>{formatCurrency(selectedInvoice.sgst_amount || 0, currency)}</span></div>}
-                  {(selectedInvoice.igst_amount || 0) > 0 && <div className="flex justify-between"><span>IGST</span><span>{formatCurrency(selectedInvoice.igst_amount || 0, currency)}</span></div>}
-                  {(selectedInvoice.total_tax || 0) > 0 && <div className="flex justify-between font-medium"><span>Total GST (included)</span><span>{formatCurrency(selectedInvoice.total_tax || 0, currency)}</span></div>}
-                  {selectedInvoice.gst_treatment === "exempt" && <p className="text-right text-xs text-slate-500">GST-exempt services</p>}
-                </>}
-                <div className="flex justify-between border-t border-slate-200 pt-3 text-base font-extrabold"><span>Total</span><span>{formatCurrency(selectedInvoice.total, currency)}</span></div>
-                <div className="flex justify-between text-emerald-700"><span>Paid</span><span>{formatCurrency(selectedInvoice.amount_paid, currency)}</span></div>
-                <div className="flex justify-between font-bold text-amber-700"><span>Due</span><span>{formatCurrency(selectedInvoice.amount_due, currency)}</span></div>
+
+              {selectedInvoice.invoice_status === "void" && (
+                <div className="border-2 border-slate-400 bg-slate-100 px-4 py-3 text-center text-sm font-black tracking-[0.3em] text-slate-600">VOID INVOICE</div>
+              )}
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="rounded-xl border border-slate-200 p-4">
+                  <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Bill To · Patient</p>
+                  <p className="text-base font-bold text-slate-900">{selectedInvoice.patient_name}</p>
+                  {selectedInvoice.patient_phone && <p className="mt-1 text-sm text-slate-600">{selectedInvoice.patient_phone}</p>}
+                </div>
+                <div className="rounded-xl border border-slate-200 p-4">
+                  <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Consulting Doctor</p>
+                  <p className="text-base font-bold text-slate-900">{selectedInvoice.doctor_name || "—"}</p>
+                  {selectedInvoice.place_of_supply_state_code && <p className="mt-1 text-xs text-slate-500">Place of supply · State code {selectedInvoice.place_of_supply_state_code}</p>}
+                </div>
               </div>
-              {selectedInvoice.notes && <p className="border-t border-slate-200 pt-4 text-sm text-slate-600">Note: {selectedInvoice.notes}</p>}
-              <p className="border-t border-slate-200 pt-4 text-center text-xs text-slate-400">Thank you.</p>
+
+              <div>
+                <table className="invoice-items w-full border-collapse text-sm">
+                  <thead>
+                    <tr className="bg-slate-900 text-white">
+                      <th className="rounded-l-lg px-3 py-3 text-left font-semibold">Description</th>
+                      <th className="px-2 py-3 text-center font-semibold">Qty</th>
+                      <th className="px-3 py-3 text-right font-semibold">Unit Price</th>
+                      <th className="px-3 py-3 text-right font-semibold">GST</th>
+                      <th className="rounded-r-lg px-3 py-3 text-right font-semibold">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(selectedInvoice.items || []).map((item, i) => (
+                      <tr key={i} className="border-b border-slate-200">
+                        <td className="px-3 py-4 font-semibold text-slate-800">{item.name}</td>
+                        <td className="px-2 py-4 text-center text-slate-600">{item.quantity}</td>
+                        <td className="px-3 py-4 text-right text-slate-600">{formatCurrency(item.unit_price, currency)}</td>
+                        <td className="px-3 py-4 text-right text-slate-600">{item.gst_applicable ? <><span className="block font-semibold">{item.gst_rate || 0}%</span><span className="text-xs text-slate-500">{formatCurrency(item.tax_amount || 0, currency)}</span></> : "Exempt / —"}</td>
+                        <td className="px-3 py-4 text-right font-bold text-slate-900">{formatCurrency(item.total, currency)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex justify-end">
+                <div className="w-full max-w-sm space-y-2.5 rounded-xl border border-slate-200 p-4">
+                  <div className="flex justify-between text-sm text-slate-600"><span>Subtotal</span><span>{formatCurrency(selectedInvoice.subtotal, currency)}</span></div>
+                  <div className="flex justify-between text-sm text-slate-600"><span>Discount</span><span>− {formatCurrency(selectedInvoice.discount, currency)}</span></div>
+                  {((selectedInvoice.total_tax || 0) > 0 || selectedInvoice.gst_treatment === "exempt") && <>
+                    <div className="flex justify-between border-t border-slate-100 pt-2 text-sm font-medium"><span>Taxable value</span><span>{formatCurrency(selectedInvoice.taxable_subtotal ?? Math.max(0, selectedInvoice.subtotal - selectedInvoice.discount), currency)}</span></div>
+                    {(selectedInvoice.cgst_amount || 0) > 0 && <div className="flex justify-between text-sm text-slate-600"><span>CGST</span><span>{formatCurrency(selectedInvoice.cgst_amount || 0, currency)}</span></div>}
+                    {(selectedInvoice.sgst_amount || 0) > 0 && <div className="flex justify-between text-sm text-slate-600"><span>SGST</span><span>{formatCurrency(selectedInvoice.sgst_amount || 0, currency)}</span></div>}
+                    {(selectedInvoice.igst_amount || 0) > 0 && <div className="flex justify-between text-sm text-slate-600"><span>IGST</span><span>{formatCurrency(selectedInvoice.igst_amount || 0, currency)}</span></div>}
+                    {(selectedInvoice.total_tax || 0) > 0 && <div className="flex justify-between text-sm font-semibold text-slate-700"><span>Total GST (included)</span><span>{formatCurrency(selectedInvoice.total_tax || 0, currency)}</span></div>}
+                    {selectedInvoice.gst_treatment === "exempt" && <p className="text-right text-xs text-slate-500">GST-exempt services</p>}
+                  </>}
+                  <div className="flex justify-between border-t-2 border-slate-900 pt-3 text-base font-extrabold"><span>Invoice Total</span><span>{formatCurrency(selectedInvoice.total, currency)}</span></div>
+                  <div className="flex justify-between text-sm text-emerald-700"><span>Amount Paid</span><span>{formatCurrency(selectedInvoice.amount_paid, currency)}</span></div>
+                  <div className="flex justify-between rounded-lg bg-amber-50 px-3 py-2.5 text-sm font-extrabold text-amber-800"><span>Balance Due</span><span>{formatCurrency(selectedInvoice.amount_due, currency)}</span></div>
+                </div>
+              </div>
+
+              {selectedInvoice.payment_method && <p className="text-xs text-slate-500">Payment method: {selectedInvoice.payment_method.replace("_", " ")}</p>}
+              {selectedInvoice.notes && <div className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600"><span className="font-semibold text-slate-800">Notes: </span>{selectedInvoice.notes}</div>}
+
+              <div className="border-t border-slate-200 pt-5 text-center">
+                <p className="text-sm font-semibold text-slate-700">Thank you for choosing us.</p>
+                <p className="mt-1 text-[10px] text-slate-400">This is a computer-generated invoice.</p>
+                <p className="mt-2 text-[10px] font-semibold tracking-wider text-slate-400">POWERED BY ZIVEXO</p>
+              </div>
             </div>
             <div className="mt-6 flex justify-end gap-2 print:hidden">
               <button onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white"><Printer size={16} /> Print / Save PDF</button>
@@ -607,10 +668,46 @@ export default function BillingPage() {
       )}
 
       <style jsx global>{`
+        @page {
+          size: A4;
+          margin: 12mm;
+        }
         @media print {
+          html, body {
+            width: 210mm !important;
+            min-height: 297mm !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #fff !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
           body * { visibility: hidden !important; }
           #invoice-print, #invoice-print * { visibility: visible !important; }
-          #invoice-print { position: absolute; left: 0; top: 0; width: 100%; }
+          #invoice-print {
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #fff !important;
+            color: #0f172a !important;
+            font-size: 10pt !important;
+          }
+          #invoice-print .invoice-items thead { display: table-header-group; }
+          #invoice-print tr, #invoice-print img {
+            break-inside: avoid;
+            page-break-inside: avoid;
+          }
+          #invoice-print .rounded-xl,
+          #invoice-print .rounded-lg {
+            border-radius: 5px !important;
+          }
+          #invoice-print .bg-slate-900 {
+            background: #0f172a !important;
+            color: #fff !important;
+          }
         }
       `}</style>
     </div>
