@@ -105,6 +105,23 @@ const invoiceLabel = (number: number) =>
 const inputClass =
   "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100";
 
+const GST_STATES = [
+  ["01", "Jammu and Kashmir"], ["02", "Himachal Pradesh"], ["03", "Punjab"],
+  ["04", "Chandigarh"], ["05", "Uttarakhand"], ["06", "Haryana"],
+  ["07", "Delhi"], ["08", "Rajasthan"], ["09", "Uttar Pradesh"],
+  ["10", "Bihar"], ["11", "Sikkim"], ["12", "Arunachal Pradesh"],
+  ["13", "Nagaland"], ["14", "Manipur"], ["15", "Mizoram"],
+  ["16", "Tripura"], ["17", "Meghalaya"], ["18", "Assam"],
+  ["19", "West Bengal"], ["20", "Jharkhand"], ["21", "Odisha"],
+  ["22", "Chhattisgarh"], ["23", "Madhya Pradesh"], ["24", "Gujarat"],
+  ["26", "Dadra and Nagar Haveli and Daman and Diu"], ["27", "Maharashtra"],
+  ["28", "Andhra Pradesh (Old)"], ["29", "Karnataka"], ["30", "Goa"],
+  ["31", "Lakshadweep"], ["32", "Kerala"], ["33", "Tamil Nadu"],
+  ["34", "Puducherry"], ["35", "Andaman and Nicobar Islands"],
+  ["36", "Telangana"], ["37", "Andhra Pradesh"], ["38", "Ladakh"],
+] as const;
+
+
 function statusStyle(status: string) {
   if (status === "draft") return "bg-violet-50 text-violet-700";
   if (status === "void") return "bg-slate-100 text-slate-600";
@@ -124,6 +141,8 @@ export default function BillingPage() {
   const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingGstSettings, setSavingGstSettings] = useState(false);
+  const [savingServiceGst, setSavingServiceGst] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [search, setSearch] = useState("");
@@ -267,6 +286,61 @@ export default function BillingPage() {
     setPaymentMethod("cash");
     setNotes("");
     setItems([{ service_id: "", name: "", quantity: 1, unit_price: 0 }]);
+  }
+
+  async function saveGstSettings() {
+    if (!clinic) return;
+    setSavingGstSettings(true);
+    setError("");
+    setSuccess("");
+    try {
+      const response = await fetch("/api/clinic-gst-settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "clinic",
+          gst_enabled: clinic.gst_enabled === true,
+          gstin: clinic.gstin ?? "",
+          gst_registered_name: clinic.gst_registered_name ?? "",
+          gst_state_code: clinic.gst_state_code ?? "",
+          gst_state_name: clinic.gst_state_name ?? "",
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not save GST settings.");
+      setSuccess("Billing and GST settings saved successfully.");
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save GST settings.");
+    } finally {
+      setSavingGstSettings(false);
+    }
+  }
+
+  async function saveServiceGst(service: Service) {
+    setSavingServiceGst(service.id);
+    setError("");
+    setSuccess("");
+    try {
+      const response = await fetch("/api/clinic-gst-settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "service",
+          service_id: service.id,
+          gst_applicable: service.gst_applicable === true,
+          gst_rate: Number(service.gst_rate) || 0,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not save service GST settings.");
+      setSuccess(`${service.service_name} GST settings saved.`);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save service GST settings.");
+    } finally {
+      setSavingServiceGst(null);
+    }
   }
 
   function updateItem(index: number, changes: Partial<FormItem>) {
@@ -595,19 +669,109 @@ export default function BillingPage() {
 
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="space-y-4">
-                  {clinic?.gst_enabled === true && (
-                    <div className="rounded-xl border border-slate-200 p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-bold text-slate-800">Apply GST</p>
-                          <p className="mt-1 text-xs text-slate-500">GST is included in service prices.</p>
+                  {clinic && (
+                    <div className="space-y-4">
+                      <div className="rounded-xl border border-slate-200 p-4">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <h3 className="text-sm font-bold text-slate-800">GST registration</h3>
+                            <p className="mt-1 text-xs text-slate-500">These details are shared with your main Billing &amp; GST settings.</p>
+                          </div>
+                          <button type="button" aria-label="Enable GST on invoices" aria-pressed={clinic.gst_enabled === true}
+                            onClick={() => {
+                              const enabled = clinic.gst_enabled !== true;
+                              setClinic((current) => current ? { ...current, gst_enabled: enabled } : current);
+                              setApplyGst(enabled);
+                            }}
+                            className={`relative h-7 w-12 shrink-0 rounded-full transition ${clinic.gst_enabled === true ? "bg-blue-600" : "bg-slate-300"}`}>
+                            <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${clinic.gst_enabled === true ? "left-6" : "left-1"}`} />
+                          </button>
                         </div>
-                        <button type="button" aria-pressed={applyGst} onClick={() => setApplyGst((value) => !value)}
-                          className={`relative h-7 w-12 rounded-full transition ${applyGst ? "bg-blue-600" : "bg-slate-300"}`}>
-                          <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${applyGst ? "left-6" : "left-1"}`} />
-                        </button>
+                        <div className="mt-4 grid gap-3">
+                          <label className="text-xs font-semibold text-slate-600">GSTIN
+                            <input maxLength={15} value={clinic.gstin ?? ""}
+                              onChange={(e) => setClinic((current) => current ? { ...current, gstin: e.target.value.toUpperCase() } : current)}
+                              placeholder="15-character GSTIN" className={`${inputClass} mt-1`} />
+                          </label>
+                          <label className="text-xs font-semibold text-slate-600">Registered business name
+                            <input value={clinic.gst_registered_name ?? ""}
+                              onChange={(e) => setClinic((current) => current ? { ...current, gst_registered_name: e.target.value } : current)}
+                              placeholder="Legal registered name" className={`${inputClass} mt-1`} />
+                          </label>
+                          <label className="text-xs font-semibold text-slate-600">Clinic registration state
+                            <select value={clinic.gst_state_code ?? ""} onChange={(e) => {
+                              const state = GST_STATES.find((item) => item[0] === e.target.value);
+                              setClinic((current) => current ? {
+                                ...current,
+                                gst_state_code: state?.[0] ?? "",
+                                gst_state_name: state?.[1] ?? "",
+                              } : current);
+                            }} className={`${inputClass} mt-1`}>
+                              <option value="">Select state</option>
+                              {GST_STATES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                            </select>
+                          </label>
+                          <button type="button" onClick={() => void saveGstSettings()} disabled={savingGstSettings}
+                            className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+                            {savingGstSettings ? <Loader2 size={16} className="animate-spin" /> : <ReceiptText size={16} />}
+                            Save GST settings
+                          </button>
+                        </div>
                       </div>
-                      {!clinic.gst_state_code && <p className="mt-2 text-xs text-amber-700">Add your clinic GST state in Billing &amp; GST settings to issue a taxable invoice.</p>}
+
+                      <div className="rounded-xl border border-slate-200 p-4">
+                        <h3 className="text-sm font-bold text-slate-800">Service-wise GST</h3>
+                        <p className="mt-1 text-xs text-slate-500">Choose which clinic services are taxable. Changes also apply in Settings.</p>
+                        <div className="mt-3 space-y-3">
+                          {services.length === 0 ? (
+                            <p className="text-xs text-slate-500">No clinic services found.</p>
+                          ) : services.map((service) => (
+                            <div key={service.id} className="space-y-2 rounded-lg border border-slate-100 p-3">
+                              <div>
+                                <p className="text-sm font-semibold text-slate-700">{service.service_name}</p>
+                                <p className="text-xs text-slate-500">{formatCurrency(Number(service.price) || 0, currency)}</p>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <label className="flex items-center gap-2 text-sm text-slate-700">
+                                  <input type="checkbox" checked={service.gst_applicable === true}
+                                    onChange={(e) => setServices((all) => all.map((item) => item.id === service.id ? { ...item, gst_applicable: e.target.checked } : item))}
+                                    className="h-4 w-4 rounded border-slate-300" />
+                                  Taxable
+                                </label>
+                                <select aria-label={`GST rate for ${service.service_name}`} value={service.gst_rate ?? 0}
+                                  disabled={!service.gst_applicable}
+                                  onChange={(e) => setServices((all) => all.map((item) => item.id === service.id ? { ...item, gst_rate: Number(e.target.value) } : item))}
+                                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-50">
+                                  {[0, 5, 12, 18, 28].map((rate) => <option key={rate} value={rate}>{rate}%</option>)}
+                                </select>
+                                <button type="button" onClick={() => void saveServiceGst(service)}
+                                  disabled={savingServiceGst === service.id}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                                  {savingServiceGst === service.id ? <Loader2 size={14} className="animate-spin" /> : null}
+                                  Save
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <p className="text-sm font-bold text-slate-800">Apply GST to this invoice</p>
+                            <p className="mt-1 text-xs text-slate-500">GST is included in service prices; enabling it does not increase the total.</p>
+                          </div>
+                          <button type="button" aria-pressed={applyGst}
+                            disabled={clinic.gst_enabled !== true}
+                            onClick={() => setApplyGst((value) => !value)}
+                            className={`relative h-7 w-12 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-40 ${applyGst ? "bg-blue-600" : "bg-slate-300"}`}>
+                            <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${applyGst ? "left-6" : "left-1"}`} />
+                          </button>
+                        </div>
+                        {clinic.gst_enabled !== true && <p className="mt-2 text-xs text-amber-700">Enable and save GST registration above to apply GST.</p>}
+                        {clinic.gst_enabled === true && !clinic.gst_state_code && <p className="mt-2 text-xs text-amber-700">Select and save your clinic registration state before issuing a taxable invoice.</p>}
+                      </div>
                     </div>
                   )}
 
